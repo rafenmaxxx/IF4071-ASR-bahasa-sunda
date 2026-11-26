@@ -1,0 +1,13 @@
+dataset/audio_raw/
+dataset/audio_segments/
+*.wav
+
+model/checkpoints/
+*.bin
+*.safetensors
+!model/lora_weights/*.safetensors
+
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
