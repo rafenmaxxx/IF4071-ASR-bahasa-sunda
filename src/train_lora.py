@@ -189,7 +189,6 @@ def train_experiment(name, args, train_frame, validation_frame, test_frame):
         remove_unused_columns=False,
         dataloader_num_workers=0,
         optim="paged_adamw_8bit" if args.quantization == "4bit" else "adamw_torch",
-        save_safetensors=True,
     )
     trainer = Trainer(
         model=model,
