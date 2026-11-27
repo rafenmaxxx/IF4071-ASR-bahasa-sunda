@@ -1,0 +1,39 @@
+{
+  "base_model": "Qwen/Qwen2-Audio-7B-Instruct",
+  "experiments": {
+    "exp1": {
+      "adapter_path": "model/lora_weights/exp1",
+      "quantization": "4bit",
+      "learning_rate": 0.0001,
+      "epochs": 3,
+      "lora_rank": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj"
+      ],
+      "prompt": "Transcribe the audio verbatim in Sundanese. Preserve fillers, repetitions, and code-switching. Do not translate, summarize, or add words. Return only the transcription.",
+      "audio_peak_normalization": false
+    },
+    "exp2": {
+      "adapter_path": "model/lora_weights/exp2",
+      "quantization": "4bit",
+      "learning_rate": 0.0002,
+      "epochs": 4,
+      "lora_rank": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj"
+      ],
+      "prompt": "Transcribe the audio verbatim in Sundanese. Preserve fillers, repetitions, and code-switching. Do not translate, summarize, or add words. Return only the transcription.",
+      "audio_peak_normalization": false
+    }
+  }
+}
