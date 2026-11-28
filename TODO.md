@@ -1,6 +1,6 @@
 # Status Pengerjaan Tugas Besar Fase 2
 
-Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab (`notebook/colab_pipeline.ipynb`). Laporan PDF dibangun dari hasil tersebut. Salindia belum dibangun ulang, review audio manual belum dilakukan, dan identitas anggota belum diisi.
+Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab (`notebook/colab_pipeline.ipynb`). Laporan PDF dibangun dari hasil tersebut. Salindia sudah dibangun mengikuti templat. Review audio manual belum dilakukan, dan identitas anggota belum diisi.
 
 ## Tahap 3: Eksperimen Baseline dan Fine-Tuning
 
@@ -42,9 +42,9 @@ Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab 
 - [x] Perbarui README dengan setup dan instruksi pipeline.
 - [x] Jalankan uji demo dan periksa kualitas transkripsi.
 - [x] Jalankan generator laporan setelah hasil eksperimen tersedia.
-- [ ] Bangun ulang salindia dengan `src/build_presentation.py` yang baru dan periksa tata letaknya.
+- [x] Bangun ulang salindia dengan `src/build_presentation.py` yang baru dan periksa tata letaknya.
 - [x] Tambahkan analisis kesalahan dari prediksi (`src/analyze_errors.py`) dan tautan repositori pada laporan.
-- [ ] Lengkapi nama dan NIM anggota (`report/anggota.csv`).
-- [ ] Gabungkan `feat/notebook` ke `main` agar hasil terlihat di tautan repositori.
+- [ ] Lengkapi nama, NIM, dan tugas anggota (`report/anggota.csv`) serta nama kelompok (`report/kelompok.txt`).
+- [x] Gabungkan `feat/notebook` ke `main` agar hasil terlihat di tautan repositori.
 - [ ] Pastikan izin akses korpus dan adapter sesuai untuk dosen.
 - [ ] Siapkan salindia presentasi dan kumpulkan laporan serta repositori melalui Edunex.

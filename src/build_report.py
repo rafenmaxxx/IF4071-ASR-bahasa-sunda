@@ -1,376 +1,615 @@
+"""Build the project report as a PDF that follows the group's report template."""
+
 import argparse
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 import matplotlib
 from PIL import Image as PILImage
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import cm
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import CondPageBreak, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    BaseDocTemplate, CondPageBreak, Frame, Image, Indenter, KeepTogether, PageBreak, PageTemplate, Paragraph, Spacer,
+    Table, TableStyle,
+)
+from reportlab.platypus import tableofcontents
 
 import charts
 from analyze_errors import EXPERIMENTS, ROOT_DIR
 from report_data import (
-    ARCHITECTURE_STEPS, CORPUS_REPOSITORIES, LABELS, REFERENCES, TECHNIQUE_REASONS,
-    Project, artifact_url, members, pct, repository_url, shorten,
+    ARCHITECTURE_STEPS, CODE_FILES, CORPUS_REPOSITORIES, LABELS, PREPROCESSING_STEPS, REFERENCES, TECHNIQUE_REASONS,
+    Project, artifact_url, group_name, members, num, pct, repository_url, shorten, thousands, title_case,
 )
 
 
-TEXT_WIDTH = 17.4 * cm
-NAVY = colors.HexColor("#183153")
+PAGE_WIDTH, PAGE_HEIGHT = letter
+# Ukuran berikut diukur dari templat laporan (Letter, margin 1 inci, ekspor Google Docs).
+MARGIN = 72
+RIGHT_MARGIN = 69      # teks templat berakhir di 543 pt
+TEXT_WIDTH = PAGE_WIDTH - MARGIN - RIGHT_MARGIN
+TABLE_INSET = 3        # tabel templat berakhir di 540 pt
+FIRST_LINE = 36        # indentasi baris pertama paragraf pembuka
+TEXT_INDENT = 31.5     # isi di bawah subbab
+BLOCK_INDENT = 36      # tabel dan gambar di dalam subbab
+LIST_NUMBER, LIST_TEXT = 54, 72   # daftar bernomor, satu tab lebih ke kanan dari templat
+SINGLE = 13.8          # spasi tunggal 12 pt, dipakai di dalam tabel
+LEADING = 15.9         # spasi 1,15 untuk isi 12 pt
+LINK = "#1155cc"
+DURATION_NAMES = {"<=2 s": "Sampai 2 detik", "2-5 s": "2 sampai 5 detik", "5-10 s": "5 sampai 10 detik", "10-30 s": "Di atas 10 detik"}
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Build the required 12-chapter project report as a PDF.")
+    parser = argparse.ArgumentParser(description="Build the project report as a PDF.")
     parser.add_argument("--output", default="report/Laporan_Fase2_QwenAudio.pdf")
     return parser.parse_args()
 
 
 def register_fonts():
-    # DejaVu dibundel bersama matplotlib, tersedia di semua platform dan mendukung é serta panah.
-    folder = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
-    for name, filename in (("Body", "DejaVuSans.ttf"), ("Body-Bold", "DejaVuSans-Bold.ttf"),
-                           ("Body-Italic", "DejaVuSans-Oblique.ttf"), ("Body-BoldItalic", "DejaVuSans-BoldOblique.ttf")):
-        pdfmetrics.registerFont(TTFont(name, str(folder / filename)))
+    """Times New Roman, Courier New and Cambria Math as in the template, with bundled fallbacks."""
+    windows = Path("C:/Windows/Fonts")
+    bundled = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
+    times = ("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf")
+    if all((windows / name).is_file() for name in times):
+        files = [windows / name for name in times]
+    else:
+        files = [bundled / f"DejaVuSerif{suffix}.ttf" for suffix in ("", "-Bold", "-Italic", "-BoldItalic")]
+    for name, path in zip(("Body", "Body-Bold", "Body-Italic", "Body-BoldItalic"), files):
+        pdfmetrics.registerFont(TTFont(name, str(path)))
     pdfmetrics.registerFontFamily("Body", normal="Body", bold="Body-Bold", italic="Body-Italic", boldItalic="Body-BoldItalic")
+    courier = windows / "cour.ttf"
+    pdfmetrics.registerFont(TTFont("Mono", str(courier if courier.is_file() else bundled / "DejaVuSansMono.ttf")))
+    cambria = windows / "cambria.ttc"
+    if cambria.is_file():
+        pdfmetrics.registerFont(TTFont("Math", str(cambria), subfontIndex=1))
+    else:
+        pdfmetrics.registerFont(TTFont("Math", str(bundled / "DejaVuSerif.ttf")))
+
+
+def rich(text):
+    """Escape for ReportLab and turn *foreign terms* into italics."""
+    return re.sub(r"\*(.+?)\*", r"<i>\1</i>", escape(str(text)))
+
+
+def plain(text):
+    return str(text).replace("*", "")
 
 
 def make_styles():
-    sheet = getSampleStyleSheet()
-    body = ParagraphStyle("Body", parent=sheet["BodyText"], fontName="Body", fontSize=9, leading=13.5,
-                          spaceAfter=6, alignment=TA_JUSTIFY)
+    body = ParagraphStyle("body", fontName="Body", fontSize=12, leading=LEADING, spaceAfter=12, alignment=TA_JUSTIFY)
+    center = ParagraphStyle("center", parent=body, alignment=TA_CENTER)
+    heading = ParagraphStyle("heading", parent=body, alignment=TA_LEFT)
     return {
-        "title": ParagraphStyle("T", parent=sheet["Title"], fontName="Body-Bold", fontSize=18, leading=24, textColor=NAVY),
-        "subtitle": ParagraphStyle("S", parent=body, fontSize=12, leading=17, alignment=TA_CENTER),
-        "chapter": ParagraphStyle("H1", parent=sheet["Heading1"], fontName="Body-Bold", fontSize=13, leading=17,
-                                  textColor=NAVY, spaceBefore=12, spaceAfter=7),
-        "section": ParagraphStyle("H2", parent=sheet["Heading2"], fontName="Body-Bold", fontSize=10, leading=14,
-                                  textColor=NAVY, spaceBefore=7, spaceAfter=4),
         "body": body,
-        "bullet": ParagraphStyle("B", parent=body, leftIndent=14, bulletIndent=4, spaceAfter=3, alignment=0),
-        "caption": ParagraphStyle("C", parent=body, fontName="Body-Italic", fontSize=7.5, leading=10, alignment=0),
-        "cell": ParagraphStyle("TC", parent=body, fontSize=7.2, leading=9.2, spaceAfter=0, alignment=0),
-        "head": ParagraphStyle("TH", parent=body, fontName="Body-Bold", fontSize=7.2, leading=9.2, spaceAfter=0,
-                               alignment=0, textColor=colors.white),
+        "chapter": ParagraphStyle("chapter", parent=center, fontName="Body-Bold", fontSize=18, leading=23.8, spaceAfter=6.4),
+        "section": ParagraphStyle("section", parent=heading, fontName="Body-Bold", fontSize=15, leading=19.8,
+                                  leftIndent=36, bulletIndent=0, bulletFontName="Body-Bold", bulletFontSize=15,
+                                  spaceBefore=4, spaceAfter=10),
+        "subsection": ParagraphStyle("subsection", parent=heading, fontName="Body-Bold", fontSize=14, leading=18.5,
+                                     textColor=colors.HexColor("#434343"), leftIndent=TEXT_INDENT + 36, bulletIndent=18,
+                                     bulletFontName="Body-Bold", bulletFontSize=14, spaceBefore=4, spaceAfter=12),
+        "plain_section": ParagraphStyle("plain_section", parent=heading, fontName="Body-Bold", spaceBefore=4),
+        "caption": ParagraphStyle("caption", parent=center, fontName="Body-Bold", spaceAfter=13.6),
+        "figure_caption": ParagraphStyle("figure_caption", parent=center, spaceAfter=16),
+        "formula": ParagraphStyle("formula", parent=center, fontName="Math"),
+        "code": ParagraphStyle("code", parent=heading, fontName="Mono"),
     }
+
+
+def draw_cover(canvas):
+    """Cover page with the same baselines as the template."""
+    center = MARGIN + TEXT_WIDTH / 2
+
+    def line(baseline, text, size=16, bold=True):
+        canvas.setFont("Body-Bold" if bold else "Body", size)
+        canvas.drawCentredString(center, PAGE_HEIGHT - baseline, text)
+
+    line(87.3, "IF4071 PEMROSESAN UCAPAN")
+    line(108.3, "LAPORAN TUGAS BESAR FASE 2")
+    line(129.3, "SISTEM PENGENAL UCAPAN BAHASA SUNDA")
+    canvas.drawImage(str(ROOT_DIR / "report" / "assets" / "logo_itb.png"), 194, PAGE_HEIGHT - 364, 224, 224, mask="auto")
+    line(399.3, "Disusun oleh")
+    line(441.3, group_name())
+    canvas.setFont("Body", 12)
+    for index, member in enumerate(members()):
+        y = PAGE_HEIGHT - (461.7 + index * 21.7)
+        canvas.drawString(202, y, member["name"])
+        canvas.drawString(361, y, member["nim"])
+    for index, text in enumerate(("PROGRAM STUDI TEKNIK INFORMATIKA", "SEKOLAH TEKNIK ELEKTRO DAN INFORMATIKA",
+                                  "INSTITUT TEKNOLOGI BANDUNG", "JL. GANESA 10, BANDUNG 40132", "2026")):
+        line(622.3 + index * 20.8, text)
+
+
+class ReportDocument(BaseDocTemplate):
+    def __init__(self, path):
+        super().__init__(str(path), pagesize=letter, title="Laporan Tugas Besar Fase 2", author="Kelompok IF4071")
+        # Tinggi ditambah 1 pt agar baseline baris pertama sama dengan templat.
+        frame = Frame(MARGIN, MARGIN, TEXT_WIDTH, PAGE_HEIGHT - 2 * MARGIN + 1, 0, 0, 0, 0)
+        self.addPageTemplates([PageTemplate("page", [frame], onPage=self.draw_page)])
+
+    @staticmethod
+    def draw_page(canvas, document):
+        if document.page == 1:
+            draw_cover(canvas)
+
+    def afterFlowable(self, flowable):
+        entry = getattr(flowable, "toc_entry", None)
+        if entry:
+            level, text = entry
+            key = f"toc-{level}-{abs(hash(text))}"
+            self.canv.bookmarkPage(key)
+            self.notify("TOCEntry", (level, escape(text), self.page, key))
 
 
 class Report:
     def __init__(self):
         self.styles = make_styles()
-        self.story = []
-        self.tables = 0
-        self.figures = 0
+        self.story = [Spacer(1, 1)]  # halaman sampul digambar langsung pada halaman pertama
+        self.number = ""
+        self.table_count = 0
+        self.figure_count = 0
+        self.indent = 0
+        self.block_indent = 0
+        self._after_heading = False
+
+    # -- headings --------------------------------------------------------
+    def _heading(self, text, style, level, bullet=None, label=None):
+        chosen = self.styles[style]
+        if self._after_heading:
+            chosen = ParagraphStyle("stacked", parent=chosen, spaceBefore=0)
+        paragraph = Paragraph(rich(text), chosen, bulletText=bullet)
+        paragraph.toc_entry = (level, plain(label or text))
+        self.story.append(paragraph)
+        self._after_heading = True
+
+    def _append(self, *flowables):
+        self.story.extend(flowables)
+        self._after_heading = False
 
     def chapter(self, title):
-        self.story.append(CondPageBreak(4.5 * cm))
-        self.story.append(Paragraph(escape(title), self.styles["chapter"]))
+        self.story.append(PageBreak())
+        self.number, self.table_count, self.indent, self.block_indent = "", 0, 0, 0
+        self._after_heading = False
+        self._heading(title, "chapter", 0)
 
-    def section(self, title):
-        self.story.append(CondPageBreak(3.5 * cm))
-        self.story.append(Paragraph(escape(title), self.styles["section"]))
+    def _numbered_heading(self, number, title, style, level, room):
+        if not self._after_heading:
+            self.story.append(CondPageBreak(room))
+        self.number, self.table_count = number, 0
+        self.indent, self.block_indent = TEXT_INDENT, BLOCK_INDENT
+        self._heading(title, style, level, f"{number}.", f"{number}. {title}")
 
-    def text(self, *paragraphs):
+    def section(self, number, title):
+        self._numbered_heading(number, title, "section", 1, 120)
+
+    def subsection(self, number, title):
+        self._numbered_heading(number, title, "subsection", 2, 100)
+
+    def plain_section(self, title):
+        self.story.append(CondPageBreak(90))
+        self._heading(title, "plain_section", 3)
+
+    # -- content -----------------------------------------------------------
+    def _style(self, **changes):
+        return ParagraphStyle("local", parent=self.styles["body"], **changes)
+
+    def text(self, *paragraphs, first_line=False):
+        style = self._style(leftIndent=self.indent, firstLineIndent=FIRST_LINE if first_line else 0)
         for content in paragraphs:
-            self.story.append(Paragraph(escape(str(content)), self.styles["body"]))
+            self._append(Paragraph(rich(content), style))
 
-    def bullets(self, items):
-        for item in items:
-            self.story.append(Paragraph(escape(str(item)), self.styles["bullet"], bulletText="•"))
-        self.story.append(Spacer(1, 4))
+    def numbered(self, items):
+        """Items are strings or (title, explanation) pairs."""
+        number = self._style(leftIndent=LIST_TEXT, bulletIndent=LIST_NUMBER, bulletFontName="Body", bulletFontSize=12)
+        detail = self._style(leftIndent=LIST_TEXT)
+        for index, item in enumerate(items, 1):
+            if isinstance(item, tuple):
+                title = Paragraph(f"<b>{rich(item[0])}</b>", number, bulletText=f"{index}.")
+                self._append(KeepTogether([title, Paragraph(rich(item[1]), detail)]))
+            else:
+                tight = ParagraphStyle("item", parent=number, spaceAfter=0 if index < len(items) else 12)
+                self._append(Paragraph(rich(item), tight, bulletText=f"{index}."))
 
-    def table(self, caption, rows, widths, group=0):
-        """widths: relative column widths. group: body rows that must stay on one page."""
-        self.tables += 1
-        scale = TEXT_WIDTH / sum(widths)
-        cells = [
-            [Paragraph(escape(str(value)), self.styles["head" if r == 0 else "cell"]) for value in row]
-            for r, row in enumerate(rows)
-        ]
-        table = Table(cells, colWidths=[w * scale for w in widths], repeatRows=1, hAlign="LEFT")
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#274060")),
-            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#C9D3DF")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F6F9")]),
-            ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            *[("NOSPLIT", (0, start), (-1, start + group - 1)) for start in range(1, len(rows), group or len(rows)) if group],
-        ]))
-        title = Paragraph(f"Tabel {self.tables}. {escape(caption)}", self.styles["caption"])
-        block = [title, table, Spacer(1, 8)]
+    def formula(self, text):
+        self._append(Paragraph(escape(text), self.styles["formula"]))
+
+    def code(self, text):
+        self._append(Paragraph(escape(text), ParagraphStyle("c", parent=self.styles["code"], leftIndent=self.indent)))
+
+    def table(self, caption, rows, widths, spans=(), group=0):
+        """widths are relative. group keeps that many body rows on the same page."""
+        self.table_count += 1
+        width = TEXT_WIDTH - self.block_indent - TABLE_INSET
+        scale = width / sum(widths)
+        cell = ParagraphStyle("cell", fontName="Body", fontSize=12, leading=SINGLE, alignment=TA_LEFT)
+        head = ParagraphStyle("head", parent=cell, alignment=TA_CENTER)
+        cells = [[Paragraph(rich(value), head if r == 0 else cell) for value in row] for r, row in enumerate(rows)]
+        table = Table(cells, colWidths=[w * scale for w in widths], repeatRows=1, hAlign="RIGHT")
+        commands = table_commands() + [("SPAN", start, end) for start, end in spans]
+        if group:
+            commands += [("NOSPLIT", (0, start), (-1, start + group - 1)) for start in range(1, len(rows), group)]
+        table.setStyle(TableStyle(commands))
+        table.spaceAfter = 12  # a Spacer here could spill over and leave a blank page
+        label = f"Tabel {self.number}.{self.table_count}." if self.number else f"Tabel {self.table_count}."
+        title = Paragraph(f"{label} {rich(caption)}",
+                          ParagraphStyle("cap", parent=self.styles["caption"], leftIndent=self.block_indent))
+        placed = [Indenter(right=TABLE_INSET), table, Indenter(right=-TABLE_INSET)]
         if len(rows) <= 14:
-            self.story.append(KeepTogether(block))
+            self._append(KeepTogether([title, *placed]))
         else:
-            self.story.extend(block)
+            self._append(CondPageBreak(140), title, *placed)
 
-    def figure(self, caption, buffer):
-        self.figures += 1
+    def figure(self, caption, buffer, share=1.0):
+        self.figure_count += 1
         width_px, height_px = PILImage.open(buffer).size
         buffer.seek(0)
-        width = TEXT_WIDTH * 0.95
-        self.story.append(KeepTogether([
-            Image(buffer, width=width, height=width * height_px / width_px),
-            Paragraph(f"Gambar {self.figures}. {escape(caption)}", self.styles["caption"]),
-            Spacer(1, 6),
-        ]))
+        width = (TEXT_WIDTH - self.block_indent) * share
+        image = Image(buffer, width=width, height=width * height_px / width_px)
+        image.hAlign = "RIGHT" if self.block_indent else "CENTER"
+        label = Paragraph(f"Gambar {self.figure_count}. {rich(caption)}",
+                          ParagraphStyle("fig", parent=self.styles["figure_caption"], leftIndent=self.block_indent))
+        self._append(KeepTogether([image, Spacer(1, 4), label]))
 
 
-def cover(report, repository):
-    names = members()
-    report.story.extend([
-        Spacer(1, 4 * cm),
-        Paragraph("Laporan Tugas Besar Fase 2", report.styles["title"]),
-        Paragraph("Pengenalan Ucapan Spontan Bahasa Sunda dengan Qwen2-Audio", report.styles["subtitle"]),
-        Spacer(1, 1 * cm),
-        Paragraph("IF4071 Pemrosesan Ucapan<br/>Semester 1 2026/2027<br/>Institut Teknologi Bandung", report.styles["subtitle"]),
-        Spacer(1, 2 * cm),
-        Paragraph("<br/>".join(escape(n) for n in names) if names else "Nama anggota kelompok dan NIM: [belum diisi]", report.styles["subtitle"]),
-        Spacer(1, 2 * cm),
-        Paragraph(escape(repository), report.styles["subtitle"]),
-        PageBreak(),
+def table_commands():
+    return [
+        ("GRID", (0, 0), (-1, -1), 1, colors.black),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f3f3f3")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"), ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5.2), ("RIGHTPADDING", (0, 0), (-1, -1), 5.2),
+        ("TOPPADDING", (0, 0), (-1, -1), 4.4), ("BOTTOMPADDING", (0, 0), (-1, -1), 6.8),
+    ]
+
+
+def tight_dots():
+    """The template uses closely spaced leader dots; ReportLab spaces them out by default."""
+    original = tableofcontents.drawPageNumbers
+    if getattr(original, "tight", False):
+        return
+
+    def draw(canvas, style, pages, width, height, dot=" . ", formatter=None):
+        original(canvas, style, pages, width, height, "." if dot == " . " else dot, formatter)
+
+    draw.tight = True
+    tableofcontents.drawPageNumbers = draw
+
+
+def contents(report):
+    tight_dots()
+    report.chapter("Daftar Isi")
+    no_padding = TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        *[(side, (0, 0), (-1, -1), 0) for side in ("LEFTPADDING", "RIGHTPADDING", "TOPPADDING", "BOTTOMPADDING")],
+    ])
+    table = tableofcontents.TableOfContents(dotsMinLevel=0, tableStyle=no_padding)
+    base = ParagraphStyle("toc0", fontName="Body-Bold", fontSize=11, leading=15.6, rightIndent=18)
+    table.levelStyles = [
+        base,
+        ParagraphStyle("toc1", parent=base, leftIndent=18),     # 2.x
+        ParagraphStyle("toc2", parent=base, leftIndent=36),     # 2.x.x
+        ParagraphStyle("toc3", parent=base, fontName="Body", leftIndent=18),
+    ]
+    report._append(table)
+
+
+def introduction(project, report):
+    report.chapter("Pendahuluan")
+    report.text(
+        "Pada Tugas Besar Fase 2 mata kuliah IF4071 Pemrosesan Ucapan, kami melanjutkan pekerjaan Fase 1 dengan membangun sistem *Automatic Speech Recognition* atau ASR untuk Bahasa Sunda. "
+        "Korpus yang dipakai berisi tuturan spontan yang sudah dikumpulkan dan diberi transkripsi pada fase sebelumnya.",
+        "Tuturan spontan lebih sulit dikenali daripada bacaan. Di dalamnya ada partikel, pengulangan, bunyi pengisi, dan campur kode yang jarang muncul dalam teks tertulis. "
+        "Data bertranskrip untuk bahasa daerah juga masih terbatas, sehingga model harus belajar dari contoh yang sedikit.",
+        "Teknik yang kami pilih adalah *Audio-Language Model* dengan model Qwen2-Audio. Model diuji dalam keadaan asli sebagai *baseline*, lalu disesuaikan melalui *fine-tuning* LoRA dengan dua konfigurasi. "
+        "Ketiga hasilnya dibandingkan pada data uji yang sama.",
+        first_line=True,
+    )
+    report.figure("Alur kerja sistem pengenal ucapan", charts.flow_chart(ARCHITECTURE_STEPS))
+    report.text("Pengerjaan tugas ini memiliki tujuan sebagai berikut.")
+    report.numbered([
+        "Mengukur kemampuan Qwen2-Audio tanpa pelatihan tambahan pada tuturan spontan Bahasa Sunda.",
+        "Mengukur pengaruh *fine-tuning* LoRA pada dua konfigurasi pelatihan.",
+        "Menganalisis jenis dan sumber kesalahan pengenalan.",
+        "Memahami tantangan membangun ASR untuk bahasa dengan sumber daya terbatas.",
     ])
 
 
-def build_report(project, report):
-    repository = repository_url()
-    train, validation, test = (project.splits[n] for n in ("train", "val", "test"))
-    train_speakers = train.Speaker.nunique()
-    total_speakers = project.metadata.Speaker.nunique()
-    total = f"{len(project.metadata):,}".replace(",", ".")
-    environment = project.log.get("environment", {})
+def corpus(project, report):
+    metadata = project.metadata
+    speakers = metadata.drop_duplicates("Speaker")
+    report.section("2.1", "Deskripsi Korpus Bahasa Sunda")
+    report.text(
+        f"Korpus kami merupakan gabungan data Fase 1 dari Kelompok 2 dan Kelompok 9. Totalnya {thousands(len(metadata))} segmen tuturan spontan dari {len(speakers)} penutur, "
+        f"terdiri atas {(speakers.Gender == 'M').sum()} laki-laki dan {(speakers.Gender == 'F').sum()} perempuan. Seluruh audio berformat WAV mono 16 kHz 16 bit dan dilengkapi transkripsi serta metadata penutur.",
+        "Kami hanya memakai rekaman berlabel mutu *Good* atau *Acceptable*. Setiap penutur diberi awalan K2 atau K9 supaya identitasnya tidak bentrok setelah kedua korpus digabung.",
+    )
+    report.table("Sumber korpus", project.corpus_rows(), [2.2, 1.4, 1.7, 1.4, 1.3, 1.4])
+    report.table("Jumlah segmen menurut topik", project.count_rows("Topic", "Topik"), [2.4, 1, 1.1, 1, 1])
+    report.table("Jumlah segmen menurut mutu rekaman", project.count_rows("Quality", "Mutu"), [2.4, 1, 1.1, 1, 1])
+    report.table("Jumlah segmen menurut perangkat rekam", project.count_rows("Device", "Perangkat"), [2.4, 1, 1.1, 1, 1])
+    report.text(
+        f"Durasi segmen berada di antara {num(metadata.Segment_Duration.min(), 2)} dan {num(metadata.Segment_Duration.max(), 2)} detik. "
+        "Perangkat berlabel *Unknown* berarti jenisnya tidak tercatat pada metadata asal. Semua rekaman dibuat di dalam ruangan."
+    )
+
+
+def technique(project, report):
+    report.section("2.2", "Teknik Pemodelan ASR")
+    report.text(
+        "Teknik yang dipilih adalah *Qwen-Audio* atau *Audio-Language Model*. Model jenis ini menerima audio bersama instruksi teks, lalu menghasilkan teks. "
+        "Transkripsi diperlakukan sebagai tugas menyusun teks dari audio, sehingga tidak diperlukan dekoder CTC maupun model bahasa terpisah."
+    )
+    report.subsection("2.2.1", "Alasan Pemilihan")
+    report.numbered(TECHNIQUE_REASONS)
+    report.subsection("2.2.2", "LoRA dan Quantization")
+    report.text("*Low-Rank Adaptation* atau LoRA membekukan bobot asli W, lalu menambahkan koreksi berperingkat rendah. Keluaran sebuah lapisan dihitung dengan rumus berikut.")
+    report.formula("h = Wx + (\u03b1 / r) BAx")
+    report.text(
+        "Pada rumus tersebut, r adalah *rank* dan \u03b1 adalah faktor skala. Hanya matriks A dan B yang diperbarui selama pelatihan. "
+        "QLoRA menggabungkan cara ini dengan bobot dasar berpresisi 4 bit sehingga kebutuhan memori GPU turun."
+    )
+
+
+def architecture(project, report):
+    config = project.config.get("experiments", {}).get("exp2", {})
     trainable = project.trainable_parameters()
-    cover(report, repository)
-
-    report.chapter("1. Pendahuluan dan Tujuan")
+    report.section("2.3", "Arsitektur dan Konfigurasi Model")
     report.text(
-        "Bahasa Sunda memiliki penutur yang banyak, tetapi data ucapan bertranskrip yang tersedia untuk Automatic Speech Recognition (ASR) masih terbatas, terutama untuk tuturan spontan. Tuturan spontan memuat partikel, pengulangan, filler, dan campur kode yang jarang muncul pada teks tulis.",
-        "Tugas ini membangun sistem ASR Bahasa Sunda dari korpus yang dikumpulkan pada Fase 1 dengan teknik Audio-Language Model. Tujuannya:",
+        f"Model dasar yang kami pakai adalah {project.config.get('base_model')} dari Hugging Face. Audio diubah menjadi *log-Mel spectrogram*, diproses oleh *audio encoder*, "
+        "lalu diteruskan ke *decoder* bahasa bersama instruksi teks. Urutannya dirangkum pada tabel berikut."
     )
-    report.bullets([
-        "mengukur kemampuan Qwen2-Audio pretrained (zero-shot) pada tuturan spontan Bahasa Sunda;",
-        "mengukur pengaruh fine-tuning LoRA pada dua konfigurasi pelatihan;",
-        "menganalisis jenis dan sumber kesalahan pengenalan; dan",
-        "memahami tantangan ASR untuk bahasa dengan sumber daya terbatas.",
-    ])
-
-    report.chapter("2. Deskripsi Korpus Bahasa Daerah")
-    report.text(
-        f"Korpus menggabungkan data Fase 1 Kelompok 2 dan Kelompok 9, berisi {total} segmen tuturan spontan dari {total_speakers} penutur. "
-        "Audio berformat WAV mono 16 kHz 16-bit dengan transkripsi dan metadata penutur. Hanya rekaman berlabel mutu Good atau Acceptable yang dipakai. "
-        "Penutur diberi identitas dengan awalan K2 atau K9 agar tidak bertabrakan setelah digabung.",
-    )
-    report.table("Sumber korpus", project.corpus_rows(), [3, 2.6, 1.6, 2.2, 2.4])
-    report.table("Sebaran topik (jumlah segmen)", project.count_rows("Topic", "Topik"), [3.5, 1.4, 1.6, 1.4, 1.4])
-    report.table("Sebaran mutu rekaman (jumlah segmen)", project.count_rows("Quality", "Mutu"), [3.5, 1.4, 1.6, 1.4, 1.4])
-    report.table("Sebaran perangkat rekam (jumlah segmen)", project.count_rows("Device", "Perangkat"), [3.5, 1.4, 1.6, 1.4, 1.4])
-    report.text(
-        f"Durasi segmen berkisar {project.metadata.Segment_Duration.min():.2f} sampai {project.metadata.Segment_Duration.max():.2f} detik. "
-        "Perangkat berlabel Unknown berarti tidak tercatat pada metadata sumber. " + project.condition_limits()
-    )
-
-    report.chapter("3. Teknik Pemodelan ASR yang Dipilih")
-    report.text(
-        "Teknik yang dipilih adalah Qwen-Audio / Audio-Language Model, yaitu model yang menerima audio dan instruksi teks lalu menghasilkan teks. "
-        "Transkripsi diperlakukan sebagai tugas pembangkitan teks bersyarat pada audio, tanpa dekoder CTC atau language model terpisah. Alasan pemilihan:",
-    )
-    report.bullets(TECHNIQUE_REASONS)
-    report.text(
-        "Low-Rank Adaptation (LoRA) membekukan bobot pretrained W dan menambahkan pembaruan berperingkat rendah: h = Wx + (α/r) BAx, dengan r sebagai rank dan α sebagai faktor skala. "
-        "Hanya matriks A dan B yang dilatih. QLoRA menggabungkan LoRA dengan bobot dasar terkuantisasi 4-bit untuk menekan kebutuhan memori GPU.",
-    )
-
-    report.chapter("4. Arsitektur dan Konfigurasi Model")
-    base_model = project.config.get("base_model", "Qwen/Qwen2-Audio-7B-Instruct")
-    report.text(f"Model dasar adalah {base_model}, diunduh dari Hugging Face. Alur pemrosesannya:")
-    report.table("Alur kerja sistem", [["Urutan", "Komponen", "Keterangan"]] + [
+    report.table("Komponen sistem", [["Urutan", "Komponen", "Keterangan"]] + [
         [index, step, detail] for index, (step, detail) in enumerate(ARCHITECTURE_STEPS, 1)
-    ], [1.2, 4, 8])
-    first = project.config.get("experiments", {}).get("exp2", {})
-    report.table("Konfigurasi model dan adapter", [
+    ], [0.9, 2.4, 4.4])
+    rows = [
         ["Parameter", "Nilai"],
-        ["Rank / alpha LoRA", f"{first.get('lora_rank')} / {first.get('lora_alpha')}"],
-        ["Dropout LoRA", first.get("lora_dropout")],
-        ["Modul target", ", ".join(first.get("target_modules", []))],
-        ["Quantization", "4-bit NF4, double quantization, komputasi bfloat16"],
-        ["Parameter yang dilatih", f"{trainable:,}".replace(",", ".") + " (sekitar 0,25% dari 8,4 miliar)" if trainable else "tidak dicatat"],
-    ], [4, 10])
+        ["Rank LoRA", config.get("lora_rank")],
+        ["Alpha LoRA", config.get("lora_alpha")],
+        ["Dropout LoRA", num(config.get("lora_dropout", 0), 2)],
+        ["Modul target", ", ".join(config.get("target_modules", []))],
+        ["Quantization", "4 bit NF4 dengan *double quantization* dan komputasi bfloat16"],
+    ]
+    if trainable:
+        rows.append(["Parameter dilatih", f"{thousands(trainable)} atau sekitar 0,25% dari 8,4 miliar"])
+    report.table("Konfigurasi model dan adapter", rows, [2.4, 5.3])
     if trainable == 20_709_376:
         report.text(
-            "Nama modul target terdapat pada decoder bahasa maupun audio encoder. Jumlah parameter terlatih sesuai dengan 32 lapisan decoder x 4 proyeksi x 131.072 (16.777.216) ditambah 32 lapisan audio encoder x 3 proyeksi x 40.960 (3.932.160). "
-            "Jadi adapter melatih perhatian pada kedua komponen; proyeksi keluaran audio encoder (out_proj) tidak termasuk karena namanya berbeda."
+            "Nama modul target terdapat pada *decoder* bahasa maupun *audio encoder*. Jumlah parameter yang dilatih sama dengan 16.777.216 parameter dari 32 lapisan *decoder* ditambah 3.932.160 parameter dari 32 lapisan *audio encoder*. "
+            "Artinya *adapter* ikut melatih bagian atensi pada kedua komponen. Proyeksi keluaran *audio encoder* tidak ikut karena modulnya bernama out_proj."
         )
 
-    report.chapter("5. Implementasi dan Preprocessing")
-    report.section("5.1 Preprocessing audio dan teks")
-    report.bullets([
-        "Menggabungkan metadata dan anotasi kedua kelompok, memperbaiki salah ketik label mutu, dan menyeragamkan nama topik.",
-        "Rekaman panjang Kelompok 2 dipotong menurut waktu awal dan akhir pada anotasi; data Kelompok 9 sudah tersegmentasi.",
-        "Audio diubah menjadi WAV mono 16 kHz PCM 16-bit.",
-        "Teks diubah menjadi huruf kecil, tag dalam kurung siku dibuang, diakritik dihapus (é menjadi e), dan tanda baca dibuang kecuali tanda hubung kata ulang.",
-        "Segmen tanpa teks atau berdurasi kurang dari 0,3 detik dibuang; segmen lebih dari 30 detik tidak dimasukkan ke split.",
-        "Ekstraksi log-Mel dan tokenisasi memakai processor bawaan model. Vocabulary tidak diubah. VAD dan normalisasi amplitudo tidak dipakai.",
-    ])
-    report.section("5.2 Pembagian data speaker-independent")
-    report.table("Pembagian data", project.split_rows(), [2.2, 2.2, 6.5, 1.4, 1.4])
-    report.text(
-        f"Penutur dibagi tetap: {train_speakers} untuk training, {validation.Speaker.nunique()} untuk validation, dan {test.Speaker.nunique()} untuk testing, dengan jumlah laki-laki dan perempuan seimbang serta mewakili kedua kelompok sumber. Tidak ada penutur yang muncul di lebih dari satu partisi. "
-        "Keterbatasannya, hasil bergantung pada penutur yang kebetulan terpilih; n-fold cross-validation antar-penutur tidak dilakukan, karena setiap fold memerlukan pelatihan ulang model 7B."
-    )
-    report.section("5.3 Implementasi, library, dan perangkat")
-    report.text(
-        "Collator menyusun percakapan berisi audio, instruksi, dan transkripsi referensi. Label token pada bagian instruksi dan padding diberi nilai -100, sehingga loss hanya dihitung pada transkripsi. "
-        "Seluruh kode ditulis di folder src: preprocessing.py, split_data.py, eval_zeroshot.py, train_lora.py, inference.py, evaluate.py, dan analyze_errors.py; notebook/colab_pipeline.ipynb menjalankannya berurutan."
-    )
-    if environment.get("gpu"):
-        report.text(f"Eksperimen dijalankan di Google Colab dengan GPU {environment['gpu']} (sekitar {environment.get('vram_gb', 0):.0f} GB VRAM).")
-    report.table("Library dan framework", project.library_rows(), [3, 3.5, 7])
 
-    report.chapter("6. Skenario Eksperimen")
+def implementation(project, report):
+    environment = project.log.get("environment", {})
+    test, val, train = (project.splits[n] for n in ("test", "val", "train"))
+    report.section("2.4", "Implementasi dan Preprocessing")
+    report.subsection("2.4.1", "Preprocessing Audio dan Teks")
+    report.text("Data dari kedua kelompok disiapkan melalui tahapan berikut.")
+    report.numbered([(name, detail) for name, detail, _ in PREPROCESSING_STEPS])
+    report.text("Ekstraksi fitur log-Mel dan tokenisasi dikerjakan oleh *processor* bawaan model, sehingga kosakata tidak diubah. Kami tidak memakai *voice activity detection* maupun normalisasi amplitudo.")
+    report.subsection("2.4.2", "Pembagian Data")
+    report.text(
+        f"Pembagian dilakukan berdasarkan penutur dan ditetapkan di awal. Sebanyak {train.Speaker.nunique()} penutur dipakai untuk pelatihan, {val.Speaker.nunique()} untuk validasi, dan {test.Speaker.nunique()} untuk pengujian. "
+        "Jumlah laki-laki dan perempuan dibuat seimbang, dan kedua kelompok sumber hadir pada data validasi maupun uji. Tidak ada penutur yang muncul di lebih dari satu bagian."
+    )
+    report.table("Pembagian data berdasarkan penutur", project.split_rows(), [1.4, 1.1, 1.4, 1.1, 1, 2.6])
+    report.text("Cara ini punya keterbatasan karena hasil evaluasi bergantung pada penutur yang terpilih. *Cross-validation* antar penutur tidak kami jalankan karena setiap lipatan berarti melatih ulang model berukuran besar.")
+    report.subsection("2.4.3", "Kode Program dan Library")
+    gpu = environment.get("gpu")
+    hardware = f" di Google Colab dengan GPU {gpu} berkapasitas sekitar {environment.get('vram_gb', 0):.0f} GB" if gpu else ""
+    report.text(f"Kode program berada di folder src. Notebook colab_pipeline.ipynb menjalankan tahapannya secara berurutan{hardware}.")
+    report.table("Berkas kode utama", [["Berkas", "Fungsi"]] + [list(item) for item in CODE_FILES], [2.5, 5])
+    report.text(
+        "Saat pelatihan, setiap contoh disusun sebagai percakapan berisi audio, instruksi, dan transkripsi acuan. "
+        "Token pada bagian instruksi dan *padding* diberi label -100 sehingga *loss* hanya dihitung pada transkripsi."
+    )
+    report.table("Library yang digunakan", project.library_rows(), [2, 2, 3.8])
+
+
+def scenarios(project, report):
     experiments = project.config.get("experiments", {})
-    scenario_rows = [["Skenario", "Model", "Pelatihan"], ["Zero-shot", "pretrained", "tanpa pelatihan"]]
+    report.section("2.5", "Skenario Eksperimen")
+    report.text("Kami menjalankan satu skenario *baseline* dan dua skenario *fine-tuning*.")
+    rows = [["Skenario", "Model", "Learning rate", "Epoch", "Instruksi"],
+            ["Zero-shot", "Asli", "-", "-", project.prompt_number(project.zeroshot_prompt)]]
     for name in ("exp1", "exp2"):
         item = experiments.get(name, {})
-        scenario_rows.append([LABELS[name], "pretrained + adapter LoRA", f"learning rate {item.get('learning_rate'):.0e}, {item.get('epochs')} epoch"])
-    report.table("Skenario", scenario_rows, [2.5, 4.5, 6])
-    report.table("Konfigurasi pelatihan (sama untuk Exp 1 dan Exp 2)", [
-        ["Parameter", "Nilai"],
-        ["Batch size / gradient accumulation", "1 / 8 (batch efektif 8)"],
-        ["Optimizer", "AdamW 8-bit (paged_adamw_8bit)"],
-        ["Penjadwalan learning rate", "linear menurun, bawaan Trainer"],
-        ["Presisi dan memori", "bf16, gradient checkpointing"],
-        ["Evaluasi dan checkpoint", "setiap epoch; dipilih loss validation terendah"],
-    ], [5, 9])
-    report.section("6.1 Pemilihan prompt")
+        rows.append([LABELS[name], "Adapter LoRA", f"{item.get('learning_rate'):.0e}", item.get("epochs"), project.prompt_number(project.finetune_prompt)])
+    report.table("Skenario yang dibandingkan", rows, [1.8, 2, 1.8, 1, 1.2])
+    report.subsection("2.5.1", "Baseline dan Pemilihan Instruksi")
     candidates = project.prompts.get("candidates", [])
-    if candidates:
-        report.table("Kandidat prompt pada sampel validation (zero-shot)", [["No.", "Prompt", "WER"]] + [
-            [item["prompt_number"], item["prompt"], pct(item["wer"])] for item in candidates
-        ], [0.9, 11.5, 1.4])
-        selected = project.prompts.get("selected", {}).get("prompt_number")
-        used = next((i["prompt_number"] for i in candidates if i["prompt"] == project.finetune_prompt), "lain")
-        report.text(f"Baseline zero-shot memakai prompt {selected}, yaitu WER validation terendah. Pelatihan dan inferensi model fine-tuned memakai prompt {used}.")
-    report.section("6.2 Decoding dan inferensi")
+    report.text(f"Tiga instruksi dicoba pada {project.prompts.get('validation_samples')} segmen validasi pertama. Instruksi dengan WER terendah dipakai untuk menguji *baseline* pada data uji.")
+    report.table("Instruksi yang diuji pada data validasi", [["No", "Instruksi", "WER"]] + [
+        [item["prompt_number"], item["prompt"], pct(item["wer"])] for item in candidates
+    ], [0.6, 6, 1])
     report.text(
-        "Inferensi memakai greedy decoding (tanpa sampling), maksimal 192 token baru, satu audio per batch, dalam quantization 4-bit. "
-        "Pasca-pemrosesan hanya membuang awalan seperti 'transcription:' atau 'transkripsi:' pada keluaran."
+        f"Instruksi nomor {project.prompts.get('selected', {}).get('prompt_number')} memberi hasil terbaik. "
+        f"Namun pelatihan dan inferensi model hasil *fine-tuning* memakai instruksi nomor {project.prompt_number(project.finetune_prompt)}."
+    )
+    report.subsection("2.5.2", "Fine-tuning")
+    report.text("Exp 1 dan Exp 2 berbeda pada *learning rate* dan jumlah epoch. Pengaturan lainnya dibuat sama seperti pada tabel berikut.")
+    report.table("Pengaturan pelatihan", [
+        ["Parameter", "Nilai"],
+        ["Batch size", "1"],
+        ["Gradient accumulation", "8 langkah"],
+        ["Optimizer", "AdamW 8 bit"],
+        ["Penjadwalan learning rate", "Turun secara linear"],
+        ["Presisi", "bfloat16 dengan *gradient checkpointing*"],
+        ["Pemilihan checkpoint", "*Loss* validasi terendah, diperiksa setiap epoch"],
+    ], [3, 4.6])
+    report.subsection("2.5.3", "Inferensi")
+    report.text(
+        "Inferensi memakai *greedy decoding* tanpa *sampling* dengan paling banyak 192 token baru. Setiap audio diproses satu per satu pada model 4 bit. "
+        "Setelah itu kami hanya membuang kata pembuka seperti *transcription* atau transkripsi apabila muncul di awal keluaran."
     )
 
-    report.chapter("7. Hasil dan Evaluasi")
-    report.text(
-        "WER = (S + D + I) / N, dengan S substitusi, D penghapusan, I penyisipan, dan N jumlah kata referensi. CER dihitung serupa pada karakter, termasuk spasi. "
-        f"Keduanya dihitung secara agregat pada {len(test)} segmen uji. Referensi sudah dinormalisasi, sedangkan metrik resmi memakai prediksi apa adanya."
-    )
-    metric_rows = [["Skenario", "WER", "CER", "Substitusi", "Terhapus", "Tersisip", "Ujaran tepat"]]
+
+def results(project, report):
+    test = project.splits["test"]
+    report.section("2.6", "Hasil dan Evaluasi")
+    report.subsection("2.6.1", "WER dan CER")
+    report.text("Kinerja diukur dengan *Word Error Rate* atau WER dan *Character Error Rate* atau CER. Pada rumus berikut, S adalah jumlah kata yang tertukar, D yang terhapus, I yang tersisip, dan N jumlah seluruh kata acuan.")
+    report.formula("WER = (S + D + I) / N")
+    report.text(f"CER dihitung dengan cara yang sama pada tingkat karakter, termasuk spasi. Keduanya dihitung dari seluruh {len(test)} segmen uji. Transkripsi acuan sudah dinormalisasi, sedangkan prediksi dinilai apa adanya.")
+    rows = [["Skenario", "WER", "CER", "Tertukar", "Terhapus", "Tersisip", "Tepat"]]
     for name in EXPERIMENTS:
         item = project.metric(name)
-        metric_rows.append([LABELS[name], pct(item.wer), pct(item.cer), item.substitutions, item.deletions, item.insertions, f"{item.exact_utterances}/{item.samples}"])
-    report.table("Hasil resmi pada test set", metric_rows, [2.4, 1.5, 1.5, 1.8, 1.6, 1.6, 2])
+        rows.append([LABELS[name], pct(item.wer), pct(item.cer), thousands(item.substitutions), thousands(item.deletions), thousands(item.insertions), item.exact_utterances])
+    report.table("Hasil pada data uji", rows, [1.7, 1.2, 1.1, 1.3, 1.3, 1.3, 1])
+    report.text(f"Kolom Tertukar, Terhapus, dan Tersisip menunjukkan jumlah kata. Kolom Tepat menunjukkan banyaknya ujaran dari {len(test)} yang dikenali tanpa satu pun kesalahan.")
     report.figure("Perbandingan WER dan CER", charts.metric_chart(project))
-    report.bullets(project.result_findings())
-    variant_rows = [["Perlakuan prediksi", *[f"{LABELS[n]} WER / CER" for n in EXPERIMENTS]]]
-    for variant, label in (("raw", "Apa adanya (resmi)"), ("normalized", "Dinormalisasi seperti referensi"),
-                           ("normalized_no_preamble", "Dinormalisasi, pengantar dibuang")):
-        variant_rows.append([label] + [
-            f"{pct(project.metric(n, variant).wer)} / {pct(project.metric(n, variant).cer)}" for n in EXPERIMENTS
-        ])
-    report.table("Pengaruh pasca-pemrosesan (analisis tambahan)", variant_rows, [5, 3, 3, 3])
-    report.bullets(project.baseline_findings())
+    report.text(project.result_paragraph())
 
-    report.section("7.1 Proses pelatihan")
-    report.table("Ringkasan pelatihan", project.training_rows(), [1.4, 1.2, 1.1, 1.9, 2.8, 2.2])
+    report.subsection("2.6.2", "Pengaruh Pasca-pemrosesan")
+    report.text("Kami juga menghitung ulang metrik setelah teks prediksi dirapikan. Angka ini hanya analisis tambahan dan tidak menggantikan hasil utama.")
+    rows, spans = [["Perlakuan prediksi", "Metrik", *[LABELS[n] for n in EXPERIMENTS]]], []
+    for variant, label in (("raw", "Apa adanya"), ("normalized", "Dinormalisasi"), ("normalized_no_preamble", "Dinormalisasi tanpa pengantar")):
+        start = len(rows)
+        for metric in ("wer", "cer"):
+            values = [pct(getattr(project.metric(n, variant), metric)) for n in EXPERIMENTS]
+            rows.append([label if metric == "wer" else "", metric.upper(), *values])
+        spans.append(((0, start), (0, start + 1)))
+    report.table("Pengaruh pasca-pemrosesan terhadap metrik", rows, [2.8, 1.1, 1.3, 1.1, 1.1], spans=spans, group=2)
+    report.text(project.baseline_paragraph())
+
+    report.subsection("2.6.3", "Proses Pelatihan")
+    report.table("Ringkasan pelatihan", project.training_rows(), [1.3, 1.5, 0.9, 1.3, 1.3, 1.4])
     if project.log["experiments"]:
-        report.figure("Loss validasi tiap epoch", charts.loss_chart(project))
-        report.text(
-            "Loss validasi turun sampai epoch terpilih lalu naik, tanda model mulai overfit. Tambahan epoch setelah titik tersebut tidak dipakai karena checkpoint terbaik yang disimpan. "
-            "Nilai loss training pada log berskala jauh lebih besar daripada loss validation (diduga akumulasi gradien tidak dirata-ratakan pada log), sehingga tidak dibandingkan di sini."
-        )
+        report.figure("Loss validasi pada setiap epoch. Titik besar menandai checkpoint terpilih", charts.loss_chart(project))
+        report.text(project.training_paragraph())
 
-    report.section("7.2 Contoh hasil pengenalan")
-    report.text("Contoh dipilih otomatis dari ujaran minimal lima kata menurut WER Exp 2: dua terbaik, dua di sekitar median, dan dua terburuk.")
-    examples = project.examples()
-    rows = [["Audio", "Referensi", "Model", "Prediksi", "WER", "CER"]]
-    for index, (path, subset) in enumerate(examples.groupby("Segment_Path", sort=False), 1):
-        for position, item in enumerate(subset.itertuples(index=False)):
-            rows.append([
-                f"{index} ({item.category})" if position == 0 else "",
-                item.reference if position == 0 else "",
-                LABELS[item.experiment], shorten(item.prediction), pct(item.wer), pct(item.cer),
-            ])
-    report.table("Contoh transkripsi", rows, [1.9, 4, 1.5, 5.2, 1.3, 1.3], group=len(EXPERIMENTS))
-    report.table("Berkas audio contoh", [["No.", "Berkas"]] + [
-        [index, path] for index, path in enumerate(examples.Segment_Path.drop_duplicates(), 1)
-    ], [1, 12])
-    demo = project.demo()
-    report.section("7.3 Demonstrasi sistem")
-    report.text("Satu audio dapat ditranskripsi dengan perintah berikut.", demo["command"],
-                f"Referensi: {demo['reference']}. Prediksi: {demo['prediction']}.")
-
-    report.chapter("8. Analisis Kesalahan")
+    report.subsection("2.6.4", "Contoh Hasil Pengenalan")
     report.text(
-        "Analisis berikut diperoleh dari penyelarasan kata antara referensi dan prediksi. Sebelum diselaraskan, prediksi dinormalisasi dan kalimat pengantar yang terdeteksi dibuang."
+        "Contoh dipilih otomatis dari ujaran yang berisi minimal lima kata dan diurutkan menurut WER Exp 2. "
+        "Ujaran 1 dan 2 termasuk yang terbaik, ujaran 3 dan 4 berada di sekitar median, sedangkan ujaran 5 dan 6 termasuk yang terburuk."
     )
-    report.section("8.1 Kata yang sering salah")
-    report.table(f"Kesalahan terbanyak {LABELS[project.best]} (jumlah dalam kurung)", project.confusion_rows(project.best), [6, 4, 4])
-    words = project.analysis["hard_words"]
-    words = words[words.experiment == project.best].head(10)
-    report.table(f"Kata referensi dengan kesalahan terbanyak ({LABELS[project.best]})",
-                 [["Kata", "Salah", "Kemunculan di test", "Proporsi salah", "Frekuensi di train"]] + [
-                     [r.word, r.errors, r.occurrences, pct(r.error_share), r.train_count] for r in words.itertuples(index=False)
-                 ], [3, 1.5, 2.8, 2.4, 2.6])
-    report.section("8.2 Kata langka")
-    report.table("Proporsi kata referensi yang salah menurut frekuensinya di data latih", project.frequency_rows(), [4.5, 3, 2.2, 2.2, 2.2])
-    report.text("Setelah fine-tuning, kata yang sering muncul di data latih jauh lebih sering dikenali dengan benar dibanding kata yang tidak pernah muncul. Angka ini tidak menghitung kata sisipan.")
-    report.section("8.3 Pengaruh penutur, rekaman, dan durasi")
-    report.figure("WER per penutur uji", charts.speaker_chart(project))
-    report.bullets(project.speaker_findings())
-    for dimension, label in (("Gender", "Gender"), ("Topic", "Topik"), ("Quality", "Mutu"), ("Source_Group", "Sumber"), ("Duration_Bucket", "Durasi")):
-        wer, cer = project.group_table(dimension), project.group_table(dimension, "cer")
-        report.table(f"WER / CER menurut {label.lower()}", [[label, "Segmen", *[LABELS[n] for n in EXPERIMENTS]]] + [
-            [str(wer.group[i]).replace("_", " "), wer.samples[i]] + [f"{pct(wer[n][i])} / {pct(cer[n][i])}" for n in EXPERIMENTS]
-            for i in range(len(wer))
-        ], [3.5, 1.4, 3, 3, 3])
-    report.section("8.4 Noise dan dialek")
+    examples = project.examples()
+    rows, spans = [["No", "Sumber", "Teks", "WER", "CER"]], []
+    for index, (_, subset) in enumerate(examples.groupby("Segment_Path", sort=False), 1):
+        start = len(rows)
+        rows.append([index, "Acuan", subset.reference.iloc[0], "-", "-"])
+        for item in subset.itertuples(index=False):
+            rows.append(["", LABELS[item.experiment], shorten(item.prediction), pct(item.wer), pct(item.cer)])
+        spans.append(((0, start), (0, len(rows) - 1)))
+    report.table("Contoh transkripsi", rows, [0.5, 1.4, 4.3, 1.1, 1.1], spans=spans, group=len(EXPERIMENTS) + 1)
+    report.table("Berkas audio pada contoh", [["No", "Nama berkas"]] + [
+        [index, Path(path).name] for index, path in enumerate(examples.Segment_Path.drop_duplicates(), 1)
+    ], [0.7, 6.5])
+
+    demo = project.demo()
+    report.subsection("2.6.5", "Demonstrasi Sistem")
+    report.text("Satu berkas audio dapat ditranskripsi dengan menjalankan perintah berikut.")
+    report.code(demo["command"])
+    report.table("Hasil demonstrasi", [["Bagian", "Teks"], ["Acuan", demo["reference"]], ["Prediksi Exp 2", demo["prediction"]]], [2, 5.5])
+
+
+def error_analysis(project, report):
+    best = LABELS[project.best]
+    report.section("2.7", "Analisis Kesalahan")
+    report.text("Bagian ini disusun dengan menyelaraskan setiap kata prediksi terhadap kata acuan. Sebelum diselaraskan, prediksi dinormalisasi dan kalimat pengantar yang terdeteksi dibuang.")
+    report.subsection("2.7.1", "Kata yang Sering Salah")
+    report.table(f"Pasangan kata yang paling sering tertukar pada {best}", [["Kata acuan", "Prediksi", "Jumlah"]] + [
+        [r.reference, r.prediction, r.count] for r in project.confusions("substitution").itertuples(index=False)
+    ], [3, 3, 1.2])
+    deleted = list(project.confusions("deletion", 8).itertuples(index=False))
+    inserted = list(project.confusions("insertion", 8).itertuples(index=False))
+    report.table(f"Kata yang paling sering terhapus dan tersisip pada {best}", [["Kata terhapus", "Jumlah", "Kata tersisip", "Jumlah"]] + [
+        [d.reference, d.count, i.prediction, i.count] for d, i in zip(deleted, inserted)
+    ], [2.4, 1.1, 2.4, 1.1])
+    report.table(f"Kata acuan dengan kesalahan terbanyak pada {best}", [["Kata", "Salah", "Muncul di data uji", "Proporsi salah", "Muncul di data latih"]] + [
+        [r.word, r.errors, r.occurrences, pct(r.error_share), r.train_count] for r in project.hard_words().itertuples(index=False)
+    ], [1.6, 1, 1.7, 1.5, 1.8])
+
+    report.subsection("2.7.2", "Kata Langka")
+    frequency = project.analysis["word_frequency"]
+    rows = [["Kemunculan di data latih", "Kata uji", *[LABELS[n] for n in EXPERIMENTS]]]
+    for label in frequency.train_frequency.drop_duplicates():
+        subset = frequency[frequency.train_frequency == label].set_index("experiment")
+        name = {"0 (tidak ada di train)": "Tidak pernah", "1-2": "1 sampai 2 kali", "3-10": "3 sampai 10 kali", ">10": "Lebih dari 10 kali"}[label]
+        rows.append([name, thousands(subset.ref_words.iloc[0]), *[pct(subset.error_share[n]) for n in EXPERIMENTS]])
+    report.table("Proporsi kata acuan yang salah menurut kemunculannya di data latih", rows, [2.8, 1.2, 1.3, 1.1, 1.1])
+    report.text(project.frequency_paragraph())
+
+    report.subsection("2.7.3", "Pengaruh Penutur, Rekaman, dan Durasi")
+    report.figure("WER untuk setiap penutur uji", charts.speaker_chart(project))
+    report.numbered(project.speaker_sentences())
+    for metric, label in (("wer", "WER"), ("cer", "CER")):
+        rows, spans = [["Kategori", "Nilai", "Segmen", *[LABELS[n] for n in EXPERIMENTS]]], []
+        for dimension, title in (("Gender", "Gender"), ("Topic", "Topik"), ("Quality", "Mutu"), ("Source_Group", "Sumber"), ("Duration_Bucket", "Durasi")):
+            table = project.group_table(dimension, metric)
+            start = len(rows)
+            for i in range(len(table)):
+                value = str(table.group[i])
+                value = {"F": "Perempuan", "M": "Laki-laki", **DURATION_NAMES}.get(value, title_case(value))
+                rows.append([title if i == 0 else "", value, table.samples[i], *[pct(table[n][i]) for n in EXPERIMENTS]])
+            spans.append(((0, start), (0, len(rows) - 1)))
+        report.table(f"{label} menurut kategori data uji", rows, [1.4, 2.2, 1.1, 1.2, 1.1, 1.1], spans=spans)
+
+    report.subsection("2.7.4", "Derau dan Dialek")
     report.text(project.condition_limits())
-    report.section("8.5 Bahasa lisan dan bentuk penulisan")
-    report.bullets(project.orthography_findings())
-    report.section("8.6 Perilaku model pretrained")
-    report.bullets(project.baseline_findings()[:2])
+
+    report.subsection("2.7.5", "Bahasa Lisan dan Bentuk Tulisan")
+    report.text(f"Sebagian kesalahan muncul karena bahasa lisan bisa ditulis dengan lebih dari satu cara. Hal berikut ditemukan pada keluaran {best}.")
+    report.numbered(project.orthography_findings())
     numbers = project.analysis["numbers"]
     if not numbers.empty:
-        report.table("Ujaran yang memuat angka pada referensi atau prediksi (maksimal empat)", [["Model", "Referensi", "Prediksi"]] + [
-            [LABELS[r.experiment], r.reference, shorten(r.prediction, 180)] for r in numbers.itertuples(index=False)
-        ], [1.8, 4.5, 7.5])
+        rows, spans = [["Sumber", "Teks"]], []
+        for _, subset in numbers.groupby("Segment_Path", sort=False):
+            rows.append(["Acuan", subset.reference.iloc[0]])
+            rows.extend([[LABELS[r.experiment], shorten(r.prediction, 170)] for r in subset.itertuples(index=False)])
+        report.table("Contoh ujaran dengan angka pada acuan atau prediksi", rows, [1.6, 6], group=len(EXPERIMENTS) + 1)
+
     review = project.manual_review()
     if not review.empty:
-        report.section("8.7 Review manual dengan audio")
-        report.table("Hasil review manual", [["Audio", "Penutur", "Kategori", "Catatan"]] + [
+        report.subsection("2.7.6", "Peninjauan Audio")
+        report.table("Hasil peninjauan audio", [["Audio", "Penutur", "Kategori", "Catatan"]] + [
             [Path(r.Segment_Path).name, r.Speaker, r.review_category, r.review_notes] for r in review.itertuples(index=False)
-        ], [4.5, 1.6, 2.5, 6])
+        ], [2.6, 1.2, 1.4, 2.6])
 
-    report.chapter("9. Kesimpulan dan Keterbatasan")
-    report.bullets(project.conclusions())
-    report.section("Keterbatasan")
-    report.bullets(project.limitations())
 
-    report.chapter("10. Saran Perbaikan")
-    report.bullets(project.suggestions())
+def closing(project, report):
+    report.chapter("Kesimpulan dan Saran")
+    report.plain_section("Kesimpulan")
+    report.text(*project.conclusion_paragraphs(), first_line=True)
+    report.plain_section("Keterbatasan")
+    report.text("Ada beberapa keterbatasan yang perlu diperhatikan saat membaca hasil ini.")
+    report.numbered(project.limitations())
+    report.plain_section("Saran Perbaikan")
+    report.text("Untuk pengembangan selanjutnya, kami menyarankan beberapa hal berikut.")
+    report.numbered(project.suggestions())
 
-    report.chapter("11. Referensi")
-    for index, reference in enumerate(REFERENCES, 1):
-        report.story.append(Paragraph(escape(reference), report.styles["bullet"], bulletText=f"{index}."))
+    report.chapter("Pembagian Tugas")
+    cell = ParagraphStyle("task", fontName="Body", fontSize=12, leading=LEADING, alignment=TA_LEFT)
+    strong = ParagraphStyle("task_bold", parent=cell, fontName="Body-Bold", alignment=TA_CENTER)
+    rows = [[Paragraph(text, strong) for text in ("NIM", "Nama", "Deskripsi Tugas")]]
+    rows += [[Paragraph(escape(m["nim"]), strong), Paragraph(escape(m["name"]), strong), Paragraph(escape(m["task"]), cell)]
+             for m in members()]
+    tasks = Table(rows, colWidths=[72, 80, 288], hAlign="LEFT", spaceBefore=12)
+    tasks.setStyle(TableStyle(table_commands() + [
+        ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+    ]))
+    report._append(tasks)
 
-    report.chapter("12. Tautan Repositori")
-    links = [["Isi", "Tautan"], ["Folder tugas besar (source code, hasil, split)", repository]]
+    report.chapter("Referensi")
+    entry = ParagraphStyle("ref", parent=report.styles["body"], alignment=TA_LEFT, leftIndent=LIST_TEXT,
+                           bulletIndent=LIST_NUMBER, bulletFontName="Body", bulletFontSize=12, spaceAfter=0)
+    for index, (text, url) in enumerate(REFERENCES, 1):
+        markup = f'{rich(text)} Tersedia di <link href="{escape(url)}" color="{LINK}"><u>{escape(url)}</u></link>'
+        report._append(Paragraph(markup, entry, bulletText=f"{index}."))
+
+    report.chapter("Tautan Repositori")
+    report.text("Seluruh berkas tugas besar dapat diakses melalui tautan berikut.")
+    links = [("Folder tugas besar berisi kode, hasil, dan pembagian data", repository_url())]
     if artifact_url():
-        links.append(["Model hasil fine-tuning (adapter LoRA) dan arsip audio", artifact_url()])
-    links.extend([f"Korpus Fase 1 {name.replace('_', ' ')}", url] for name, url in CORPUS_REPOSITORIES.items())
-    report.table("Tautan", links, [4.5, 9.5])
+        links.append(("Adapter LoRA hasil pelatihan dan arsip audio", artifact_url()))
+    links.extend((f"Korpus Fase 1 {title_case(name)}", url) for name, url in CORPUS_REPOSITORIES.items())
+    spaced = ParagraphStyle("link", parent=entry, spaceAfter=12)
+    for index, (title, url) in enumerate(links, 1):
+        markup = f'<b>{escape(title)}</b><br/><link href="{escape(url)}" color="{LINK}"><u>{escape(url)}</u></link>'
+        report._append(Paragraph(markup, spaced, bulletText=f"{index}."))
 
 
 def main():
@@ -379,18 +618,15 @@ def main():
     output = output if output.is_absolute() else ROOT_DIR / output
     output.parent.mkdir(parents=True, exist_ok=True)
     register_fonts()
+    project = Project()
     report = Report()
-    build_report(Project(), report)
-
-    def page_number(canvas, document):
-        if document.page > 1:
-            canvas.setFont("Body", 7.5)
-            canvas.drawRightString(A4[0] - 1.8 * cm, 0.9 * cm, str(document.page))
-
-    SimpleDocTemplate(
-        str(output), pagesize=A4, rightMargin=1.8 * cm, leftMargin=1.8 * cm, topMargin=1.6 * cm,
-        bottomMargin=1.6 * cm, title="Laporan Tugas Besar Fase 2 Qwen2-Audio", author="Kelompok IF4071",
-    ).build(report.story, onFirstPage=page_number, onLaterPages=page_number)
+    contents(report)
+    introduction(project, report)
+    report.chapter("Pembahasan")
+    for build in (corpus, technique, architecture, implementation, scenarios, results, error_analysis):
+        build(project, report)
+    closing(project, report)
+    ReportDocument(output).multiBuild(report.story)
     print(f"Report generated at {output}")
 
 

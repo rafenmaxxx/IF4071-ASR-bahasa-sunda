@@ -110,7 +110,7 @@ Setelah eksperimen dan evaluasi selesai, buat PDF 12 bab:
 python src/build_report.py
 ```
 
-Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi nama anggota, buat `report/anggota.csv` dengan kolom `Nama,NIM`. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Catatan: `python src/evaluate.py` menulis ulang berkas sampel tersebut, jadi isi review setelah evaluasi terakhir.
+Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi identitas, buat `report/anggota.csv` dengan kolom `Nama,NIM,Tugas` (kolom `Tugas` boleh dikosongkan) dan tulis nama kelompok di `report/kelompok.txt`. Berkas yang sama dipakai oleh salindia. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Catatan: `python src/evaluate.py` menulis ulang berkas sampel tersebut, jadi isi review setelah evaluasi terakhir.
 
 Buat salindia dari hasil yang tersedia dengan:
 
@@ -118,7 +118,7 @@ Buat salindia dari hasil yang tersedia dengan:
 python src/build_presentation.py
 ```
 
-Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`. Periksa tata letak dan identitas kelompok sebelum presentasi.
+Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`, dibangun di atas `report/assets/slide_template.pptx` dengan font Poppins. Periksa tata letak dan identitas kelompok sebelum presentasi.
 
 ## Struktur kode
 
@@ -131,7 +131,8 @@ Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`. Periksa tata letak dan
 - `src/evaluate.py`: WER/CER, perbandingan, dan tabel error analysis.
 - `src/package_dataset.py`: pengemasan dataset untuk lingkungan GPU.
 - `src/analyze_errors.py`: analisis kesalahan tambahan dari prediksi yang ada.
-- `src/report_data.py` dan `src/charts.py`: data, teks bersama, dan grafik untuk laporan serta salindia.
+- `src/report_data.py` dan `src/charts.py`: data, teks bersama, dan gambar laporan.
+- `src/slide_kit.py`: bentuk salindia mengikuti templat kelompok.
 - `src/text_utils.py`: normalisasi teks.
 - `src/build_report.py`: pembuatan laporan PDF.
 - `src/build_presentation.py`: pembuatan salindia presentasi.
