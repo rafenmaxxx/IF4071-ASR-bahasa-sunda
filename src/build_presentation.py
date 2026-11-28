@@ -268,12 +268,6 @@ def analysis_slides(deck, project):
 
 
 def closing_slides(deck, project):
-    demo = project.demo()
-    slide = content(deck, "Demonstrasi", "Sistem", "Masukkan audio Bahasa Sunda, lalu model menampilkan transkripsinya")
-    slide.shape("Command", 64.8, 130, 830, 100, [run(demo["command"], 13, WHITE, False, "Consolas")], fill=DARK, radius=9, inset=18, spacing=1.4)
-    slide.table(["Bagian", "Teks"], [["Acuan", demo["reference"]], ["Prediksi Exp 2", demo["prediction"]]], [210, 584], 256,
-                row_height=70, size=15, marker_colors=[PURPLE, MAGENTA])
-
     zero, best = project.official["zeroshot"], project.official[project.best]
     mine = project.frequency(project.best)
     slide = content(deck, "Kesimpulan")
@@ -317,7 +311,7 @@ def build_deck(project):
     result_slides(deck, project)
     example_slides(deck, project)
     analysis_slides(deck, project)
-    section(deck, "Demonstrasi dan Penutup")
+    section(deck, "Demonstrasi")
     closing_slides(deck, project)
     section(deck, "Terima Kasih")
     return deck
