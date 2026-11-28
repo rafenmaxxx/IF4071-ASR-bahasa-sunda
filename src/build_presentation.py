@@ -5,8 +5,8 @@ from pathlib import Path
 
 from analyze_errors import EXPERIMENTS, ROOT_DIR
 from report_data import (
-    ARCHITECTURE_STEPS, CORPUS_REPOSITORIES, LABELS, PREPROCESSING_STEPS, Project, artifact_url, group_name, members,
-    num, pct, repository_url, shorten, thousands, title_case,
+    ARCHITECTURE_STEPS, CORPUS_REPOSITORIES, GROUP_STATEMENT, LABELS, PREPROCESSING_STEPS, Project, artifact_url, group_name, members,
+    join_words, num, pct, repository_url, shorten, thousands, title_case,
 )
 from slide_kit import (
     CYAN, DARK, DASH, GRAY, GREEN, MAGENTA, PALE_PINK, PURPLE, RED, WHITE, Deck, run,
@@ -75,7 +75,8 @@ def corpus_slides(deck, project):
     slide.stat(64.8, 130, 260, 220, thousands(len(metadata)), "segmen ujaran", f"durasi rata-rata {num(metadata.Segment_Duration.mean(), 2)} detik")
     slide.stat(350, 130, 260, 220, len(speakers), "penutur", f"{(speakers.Gender == 'M').sum()} laki-laki dan {(speakers.Gender == 'F').sum()} perempuan", MAGENTA)
     slide.stat(635, 130, 260, 220, num(project.total_minutes()), "menit rekaman", "tuturan spontan dengan beberapa topik", CYAN)
-    slide.callout(64.8, 380, 830, 74, "Semua audio berformat WAV mono 16 kHz, direkam di dalam ruangan, dan bermutu Good atau Acceptable.", 15)
+    slide.callout(64.8, 370, 830, 62, GROUP_STATEMENT, 14)
+    slide.note(64.8, 442, 830, 44, "Semua audio berformat WAV mono 16 kHz, direkam di dalam ruangan, dan bermutu Good atau Acceptable", PURPLE, 13)
 
     slide = content(deck, "Korpus", "Pembagian Data", "Dibagi berdasarkan penutur sehingga penutur uji tidak pernah ikut dilatih")
     rows = [[r[0], r[3], f"{r[1]} laki-laki, {r[2]} perempuan", r[4]] for r in project.split_rows()[1:]]
@@ -149,8 +150,9 @@ def experiment_slides(deck, project):
         ["Batch", "1 dengan gradient accumulation 8 langkah"],
         ["Optimizer", "AdamW 8 bit dengan learning rate menurun linear"],
         ["Presisi", "4 bit NF4, komputasi bfloat16, gradient checkpointing"],
+        ["Decoding", "Greedy tanpa sampling, paling banyak 192 token baru"],
         ["Perangkat", gpu],
-    ], [250, 544], 96, row_height=45, size=13, markers=False, gap=5)
+    ], [250, 544], 92, row_height=40, size=13, markers=False, gap=5)
 
     candidates = project.prompts.get("candidates", [])
     selected = project.prompts.get("selected", {}).get("prompt_number")
@@ -202,8 +204,9 @@ def example_slides(deck, project):
     groups = list(examples.groupby("Segment_Path", sort=False))
     mine = examples[examples.experiment == project.best]
     slide = content(deck, "Contoh", "Transkripsi", f"Acuan dan prediksi {LABELS[project.best]} untuk enam ujaran uji")
-    rows = [[shorten(r.reference, 80), shorten(r.prediction, 80), pct(r.wer), pct(r.cer)] for r in mine.itertuples(index=False)]
-    slide.table(["Acuan", "Prediksi", "WER", "CER"], rows, [334, 324, 68, 68], 126, row_height=50, size=10.5,
+    rows = [[f"Audio {i}", shorten(r.reference, 80), shorten(r.prediction, 80), pct(r.wer), pct(r.cer)]
+            for i, r in enumerate(mine.itertuples(index=False), 1)]
+    slide.table(["Audio", "Referensi", "Prediksi", "WER", "CER"], rows, [96, 286, 286, 63, 63], 126, row_height=50, size=10.5,
                 marker_colors=[GREEN if r.wer == 0 else RED for r in mine.itertuples(index=False)])
 
     for title, position in (("Tiga Skenario", 2), ("Kasus Sulit", 4)):
@@ -248,6 +251,16 @@ def analysis_slides(deck, project):
     for index, key in enumerate(("Penutur", "Mutu rekaman", "Durasi")):
         if key in sentences:
             slide.note(648, 128 + index * 120, 247, 108, sentences[key], [MAGENTA, PURPLE, MAGENTA][index], 11.5)
+
+    quality = project.group_table("Quality").set_index("group")[project.best]
+    habits = [f"{word} pada {speaker}" for word, speaker, _, _ in project.speaker_habits()]
+    slide = content(deck, "Analisis", "Aksen dan Rekaman")
+    slide.numbered_cards([
+        ("Dialek dan aksen", "Seluruh penutur berlabel Sunda tanpa rincian dialek, sehingga aksen diamati per penutur."),
+        ("Kebiasaan tutur", f"Beberapa bentuk kata terkumpul pada penutur tertentu, yaitu {join_words(habits)}."),
+        ("Mutu rekaman", f"WER rekaman Good {pct(quality['Good'])}, sedangkan Acceptable {pct(quality['Acceptable'])}."),
+        ("Lingkungan", "Seluruh rekaman uji dibuat di dalam ruangan sehingga kondisi deraunya relatif seragam."),
+    ], y=92, height=90, gap=12)
 
     findings = project.orthography_findings()[:4]
     slide = content(deck, "Analisis", "Lisan dan Tulisan")

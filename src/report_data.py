@@ -21,6 +21,11 @@ CORPUS_REPOSITORIES = {
     "Kelompok_9": "https://github.com/BagasNoor/IF_4071_Repository_Corpus_Sunda",
 }
 
+GROUP_STATEMENT = (
+    "Kelompok kami adalah Kelompok 2 pada Fase 1. Kelompok 9 memilih bahasa Sunda dan teknik *Audio-Language Model* "
+    "yang sama, sehingga korpus kedua kelompok digabungkan."
+)
+
 TECHNIQUE_REASONS = [
     ("Sudah dilatih awal", "Qwen2-Audio sudah belajar dari data audio berskala besar. Korpus kami yang kecil cukup dipakai untuk menyesuaikan model, bukan melatihnya dari nol."),
     ("Bisa diarahkan lewat instruksi", "Instruksi teks dapat meminta transkripsi apa adanya dalam Bahasa Sunda tanpa perlu mengubah kosakata model."),
@@ -76,6 +81,7 @@ REFERENCES = [
     ("Matplotlib Development Team. *Matplotlib*.", "https://matplotlib.org"),
     ("ReportLab. *ReportLab Open Source*.", "https://www.reportlab.com/opensource/"),
     ("lxml Developers. *lxml*.", "https://lxml.de"),
+    ("Clark, J. A. et al. *Pillow*.", "https://python-pillow.org"),
     ("Kelompok 2 IF4071. *Korpus Bahasa Sunda Fase 1*.", CORPUS_REPOSITORIES["Kelompok_2"]),
     ("Kelompok 9 IF4071. *Korpus Bahasa Sunda Fase 1*.", CORPUS_REPOSITORIES["Kelompok_9"]),
 ]
@@ -370,6 +376,34 @@ class Project:
             f"Pengaruh rekaman dilihat melalui label mutu, yaitu {thousands(quality.get('Good', 0))} segmen Good dan "
             f"{thousands(quality.get('Acceptable', 0))} segmen Acceptable. Perbandingan kinerja keduanya ada pada tabel di bagian sebelumnya."
         )
+
+    def speaker_habits(self, words=("jeng", "na", "e"), share=0.8):
+        """Test words that come mostly from one speaker, as (word, speaker, count, total)."""
+        test = self.splits["test"]
+        habits = []
+        for word in words:
+            counts = test.clean_text.str.split().apply(lambda tokens: tokens.count(word)).groupby(test.Speaker).sum()
+            if counts.sum() and counts.max() >= share * counts.sum():
+                habits.append((word, counts.idxmax(), int(counts.max()), int(counts.sum())))
+        return habits
+
+    def accent_paragraph(self):
+        speakers = self.group_table("Speaker").set_index("group")[self.best].sort_values(ascending=False)
+        habits = [
+            f"bentuk {word} pada {speaker} sebanyak {count} dari {total} kemunculan"
+            for word, speaker, count, total in self.speaker_habits()
+        ]
+        text = (
+            "Seluruh penutur diberi label bahasa Sunda tanpa rincian dialek atau daerah asal, sehingga pengaruh dialek dan aksen "
+            "diamati melalui perbedaan antar penutur dan bentuk kata yang mereka pakai. "
+        )
+        if habits:
+            text += "Beberapa bentuk kata terkumpul pada penutur tertentu, yaitu " + join_words(habits) + ". "
+        text += (
+            f"Dua penutur dengan WER tertinggi adalah {speakers.index[0]} sebesar {pct(speakers.iloc[0])} dan "
+            f"{speakers.index[1]} sebesar {pct(speakers.iloc[1])}."
+        )
+        return text
 
     def manual_review(self):
         if self.review.empty or "review_category" not in self.review:

@@ -22,7 +22,7 @@ from reportlab.platypus import tableofcontents
 import charts
 from analyze_errors import EXPERIMENTS, ROOT_DIR
 from report_data import (
-    ARCHITECTURE_STEPS, CODE_FILES, CORPUS_REPOSITORIES, LABELS, PREPROCESSING_STEPS, REFERENCES, TECHNIQUE_REASONS,
+    ARCHITECTURE_STEPS, CODE_FILES, GROUP_STATEMENT, CORPUS_REPOSITORIES, LABELS, PREPROCESSING_STEPS, REFERENCES, TECHNIQUE_REASONS,
     Project, artifact_url, group_name, members, num, pct, repository_url, shorten, thousands, title_case,
 )
 
@@ -324,6 +324,7 @@ def corpus(project, report):
     report.text(
         f"Korpus kami merupakan gabungan data Fase 1 dari Kelompok 2 dan Kelompok 9. Totalnya {thousands(len(metadata))} segmen tuturan spontan dari {len(speakers)} penutur, "
         f"terdiri atas {(speakers.Gender == 'M').sum()} laki-laki dan {(speakers.Gender == 'F').sum()} perempuan. Seluruh audio berformat WAV mono 16 kHz 16 bit dan dilengkapi transkripsi serta metadata penutur.",
+        GROUP_STATEMENT,
         "Kami hanya memakai rekaman berlabel mutu *Good* atau *Acceptable*. Setiap penutur diberi awalan K2 atau K9 supaya identitasnya tidak bentrok setelah kedua korpus digabung.",
     )
     report.table("Sumber korpus", project.corpus_rows(), [2.2, 1.4, 1.7, 1.4, 1.3, 1.4])
@@ -366,6 +367,8 @@ def architecture(project, report):
     ], [0.9, 2.4, 4.4])
     rows = [
         ["Parameter", "Nilai"],
+        ["Versi model", "Qwen2-Audio-7B-Instruct, revisi main"],
+        ["Sumber unduhan", "huggingface.co/Qwen/Qwen2-Audio-7B-Instruct"],
         ["Rank LoRA", config.get("lora_rank")],
         ["Alpha LoRA", config.get("lora_alpha")],
         ["Dropout LoRA", num(config.get("lora_dropout", 0), 2)],
@@ -394,6 +397,11 @@ def implementation(project, report):
     report.text(
         f"Pembagian dilakukan berdasarkan penutur dan ditetapkan di awal. Sebanyak {train.Speaker.nunique()} penutur dipakai untuk pelatihan, {val.Speaker.nunique()} untuk validasi, dan {test.Speaker.nunique()} untuk pengujian. "
         "Jumlah laki-laki dan perempuan dibuat seimbang, dan kedua kelompok sumber hadir pada data validasi maupun uji. Tidak ada penutur yang muncul di lebih dari satu bagian."
+    )
+    report.text(
+        "Data latih dipakai untuk *fine-tuning*. Data validasi dipakai untuk memantau *loss*, memilih *checkpoint*, dan memilih instruksi. "
+        "Data uji hanya dipakai untuk evaluasi akhir. Transkripsi dan metadata tersimpan pada berkas dataset/metadata_combined.csv, "
+        "sedangkan daftar segmen setiap bagian ada di folder dataset/splits bersama dokumentasinya pada split_summary.md."
     )
     report.table("Pembagian data berdasarkan penutur", project.split_rows(), [1.4, 1.1, 1.4, 1.1, 1, 2.6])
     report.text("Pembagian tetap dipilih karena *cross-validation* antar penutur memerlukan pelatihan ulang model berukuran besar pada setiap lipatan. Hasil evaluasi dengan demikian mencerminkan penutur yang terpilih sebagai data uji.")
@@ -487,6 +495,13 @@ def results(project, report):
         "Ujaran 1 dan 2 termasuk yang terbaik, ujaran 3 dan 4 berada di sekitar median, sedangkan ujaran 5 dan 6 termasuk yang terburuk."
     )
     examples = project.examples()
+    mine = examples[examples.experiment == project.best]
+    report.table(f"Contoh hasil pengenalan ucapan pada {LABELS[project.best]}",
+                 [["Audio / Ujaran", "Transkripsi Referensi", "Prediksi Model", "WER", "CER"]] + [
+                     [f"Audio {index}", r.reference, r.prediction, pct(r.wer), pct(r.cer)]
+                     for index, r in enumerate(mine.itertuples(index=False), 1)
+                 ], [1.4, 2.6, 2.6, 1.1, 1.1])
+    report.text("Tabel berikut membandingkan prediksi ketiga skenario untuk ujaran yang sama.")
     rows, spans = [["No", "Sumber", "Teks", "WER", "CER"]], []
     for index, (_, subset) in enumerate(examples.groupby("Segment_Path", sort=False), 1):
         start = len(rows)
@@ -494,9 +509,9 @@ def results(project, report):
         for item in subset.itertuples(index=False):
             rows.append(["", LABELS[item.experiment], shorten(item.prediction), pct(item.wer), pct(item.cer)])
         spans.append(((0, start), (0, len(rows) - 1)))
-    report.table("Contoh transkripsi", rows, [0.5, 1.4, 4.3, 1.1, 1.1], spans=spans, group=len(EXPERIMENTS) + 1)
-    report.table("Berkas audio pada contoh", [["No", "Nama berkas"]] + [
-        [index, Path(path).name] for index, path in enumerate(examples.Segment_Path.drop_duplicates(), 1)
+    report.table("Perbandingan transkripsi tiga skenario", rows, [0.5, 1.4, 4.3, 1.1, 1.1], spans=spans, group=len(EXPERIMENTS) + 1)
+    report.table("Berkas audio pada contoh", [["Audio", "Nama berkas"]] + [
+        [f"Audio {index}", Path(path).name] for index, path in enumerate(examples.Segment_Path.drop_duplicates(), 1)
     ], [0.7, 6.5])
 
     demo = project.demo()
@@ -548,8 +563,8 @@ def error_analysis(project, report):
             spans.append(((0, start), (0, len(rows) - 1)))
         report.table(f"{label} menurut kategori data uji", rows, [1.4, 2.2, 1.1, 1.2, 1.1, 1.1], spans=spans)
 
-    report.subsection("2.7.4", "Kondisi Rekaman")
-    report.text(project.recording_conditions())
+    report.subsection("2.7.4", "Kondisi Rekaman, Dialek, dan Aksen")
+    report.text(project.recording_conditions(), project.accent_paragraph())
 
     report.subsection("2.7.5", "Bahasa Lisan dan Bentuk Tulisan")
     report.text(f"Sebagian kesalahan muncul karena bahasa lisan bisa ditulis dengan lebih dari satu cara. Hal berikut ditemukan pada keluaran {best}.")
