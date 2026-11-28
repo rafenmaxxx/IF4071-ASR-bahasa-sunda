@@ -104,21 +104,11 @@ Keluarannya `results/analysis_*.csv` (metrik setelah normalisasi, rincian per ke
 
 ## Laporan
 
-Setelah eksperimen dan evaluasi selesai, buat PDF laporan.
+Laporan dan salindia final tersedia di folder `report`.
 
-```powershell
-python src/build_report.py
-```
-
-Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi identitas, buat `report/anggota.csv` dengan kolom `Nama`, `NIM`, dan `Tugas`. Beberapa tugas dalam satu kolom dipisahkan dengan tanda `|`. Lalu tulis nama kelompok di `report/kelompok.txt`. Berkas yang sama dipakai oleh salindia. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Isi review setelah evaluasi terakhir karena `python src/evaluate.py` menulis ulang berkas sampel tersebut.
-
-Buat salindia dari hasil yang tersedia dengan perintah berikut.
-
-```powershell
-python src/build_presentation.py
-```
-
-Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`, dibangun di atas `report/assets/slide_template.pptx` dengan font Poppins. Periksa tata letak dan identitas kelompok sebelum presentasi.
+- `report/Laporan_Fase2_QwenAudio.pdf` adalah laporan.
+- `report/Presentasi_Fase2_QwenAudio.pptx` adalah salindia presentasi.
+- `report/anggota.csv` dan `report/kelompok.txt` berisi identitas kelompok.
 
 ## Struktur kode
 
@@ -131,8 +121,4 @@ Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`, dibangun di atas `repo
 - `src/evaluate.py` untuk WER/CER, perbandingan, dan tabel error analysis.
 - `src/package_dataset.py` untuk pengemasan dataset untuk lingkungan GPU.
 - `src/analyze_errors.py` untuk analisis kesalahan tambahan dari prediksi yang ada.
-- `src/report_data.py` dan `src/charts.py` untuk data, teks bersama, dan gambar laporan.
-- `src/slide_kit.py` untuk bentuk salindia mengikuti templat kelompok.
 - `src/text_utils.py` untuk normalisasi teks.
-- `src/build_report.py` untuk pembuatan laporan PDF.
-- `src/build_presentation.py` untuk pembuatan salindia presentasi.
