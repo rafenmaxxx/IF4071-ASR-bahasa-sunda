@@ -1,8 +1,6 @@
-"""Offline analysis of existing predictions (no GPU, no jiwer required).
+"""Error analysis of the saved predictions.
 
-Reads results/*_predictions.csv and the split manifests, then writes
-results/analysis_*.csv and results/training_log.json. The official WER/CER
-(src/evaluate.py) are not modified; normalized variants are reported next to them.
+Writes results/analysis_*.csv and results/training_log.json.
 """
 
 import ast
@@ -20,8 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT_DIR / "results"
 NOTEBOOK_PATH = ROOT_DIR / "notebook" / "colab_pipeline.ipynb"
 EXPERIMENTS = ("zeroshot", "exp1", "exp2")
-# Pembuka berbahasa Inggris yang kadang ditambahkan model pretrained, mis.
-# "The transcription of the spoken Sundanese words is: ..."
+# Kalimat pengantar berbahasa Inggris pada keluaran model pretrained
 PREAMBLE = re.compile(r"^\s*the\b[^:]{0,90}?(?:\bis\b|:)\s*:?\s*", re.IGNORECASE)
 DURATION_BINS = [0, 2, 5, 10, 30]
 DURATION_LABELS = ["<=2 s", "2-5 s", "5-10 s", "10-30 s"]
@@ -253,12 +250,7 @@ def notebook_outputs():
 
 
 def training_log():
-    """Per-epoch losses and environment details.
-
-    Prefers the values saved by train_lora.py. For runs made before those fields
-    were saved, they are recovered from the notebook cell outputs, and only if the
-    best validation loss there matches the saved metrics file.
-    """
+    """Per epoch losses and environment details from the training metrics or the notebook output."""
     outputs = notebook_outputs()
     everything = "\n".join(outputs)
     log = {"environment": {}, "experiments": {}}

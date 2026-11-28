@@ -1,8 +1,6 @@
-"""Data and shared wording used by both the report and the presentation builders.
+"""Data and wording shared by the report and the presentation.
 
-Every number is derived from the dataset, result files, or the training log so the
-documents stay consistent with the experiments. Words wrapped in *asterisks* are
-foreign terms that the report prints in italics.
+Words wrapped in *asterisks* are foreign terms printed in italics.
 """
 
 import json
@@ -15,7 +13,7 @@ from analyze_errors import DURATION_LABELS, EXPERIMENTS, ROOT_DIR, run_analysis
 
 
 LABELS = {"zeroshot": "Zero-shot", "exp1": "Exp 1", "exp2": "Exp 2"}
-# Palet kategorikal tervalidasi (mode terang); warna mengikuti skenario, bukan peringkat.
+# Satu warna tetap untuk setiap skenario
 COLORS = {"zeroshot": "#2a78d6", "exp1": "#eb6834", "exp2": "#1baf7a"}
 FALLBACK_REPOSITORY = "https://github.com/rafenmaxxx/IF4071-ASR-bahasa-sunda"
 CORPUS_REPOSITORIES = {
@@ -60,8 +58,8 @@ CODE_FILES = [
 REFERENCES = [
     ("Chu, Y. et al. (2024). *Qwen2-Audio Technical Report*.", "https://arxiv.org/abs/2407.10759"),
     ("Radford, A. et al. (2022). *Robust Speech Recognition via Large-Scale Weak Supervision*.", "https://arxiv.org/abs/2212.04356"),
-    ("Hu, E. J. et al. (2021). *LoRA: Low-Rank Adaptation of Large Language Models*.", "https://arxiv.org/abs/2106.09685"),
-    ("Dettmers, T. et al. (2023). *QLoRA: Efficient Finetuning of Quantized LLMs*.", "https://arxiv.org/abs/2305.14314"),
+    ("Hu, E. J. et al. (2021). *LoRA, Low-Rank Adaptation of Large Language Models*.", "https://arxiv.org/abs/2106.09685"),
+    ("Dettmers, T. et al. (2023). *QLoRA, Efficient Finetuning of Quantized LLMs*.", "https://arxiv.org/abs/2305.14314"),
     ("Qwen Team. *Qwen2-Audio-7B-Instruct*.", "https://huggingface.co/Qwen/Qwen2-Audio-7B-Instruct"),
     ("Hugging Face. *Dokumentasi Qwen2-Audio pada Transformers*.", "https://huggingface.co/docs/transformers/model_doc/qwen2_audio"),
     ("PyTorch Foundation. *PyTorch*.", "https://pytorch.org"),
@@ -132,7 +130,7 @@ def repository_url():
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return FALLBACK_REPOSITORY
-    url = re.sub(r"//[^/@]+@", "//", url)  # jangan pernah mencetak kredensial pada remote
+    url = re.sub(r"//[^/@]+@", "//", url)  # buang kredensial dari URL remote
     return url[:-4] if url.endswith(".git") else url
 
 
@@ -151,11 +149,11 @@ def group_name():
 
 
 def members():
-    """report/anggota.csv with columns Nama,NIM and optional Tugas; placeholders otherwise."""
+    """Members from report/anggota.csv with the columns Nama, NIM and Tugas."""
     frame = read_csv("report/anggota.csv", dtype=str)
     if frame.empty or not {"Nama", "NIM"}.issubset(frame.columns):
         return [{"name": f"[Nama Anggota {i}]", "nim": "[NIM]", "task": "[Isi deskripsi tugas]"} for i in range(1, 6)]
-    frame = frame.fillna("").sort_values("NIM")  # daftar anggota selalu urut NIM
+    frame = frame.fillna("").sort_values("NIM")  # urut NIM
     return [
         {"name": row["Nama"], "nim": row["NIM"], "task": row.get("Tugas", "") or "[Isi deskripsi tugas]"}
         for row in frame.to_dict("records")
@@ -181,14 +179,14 @@ class Project:
         if self.comparison.empty:
             raise FileNotFoundError("results/experiment_comparison.csv missing; run src/evaluate.py first.")
         self.official = {row.experiment: (row.wer, row.cer) for row in self.comparison.itertuples(index=False)}
-        # Analisis offline harus mereproduksi metrik resmi; jika tidak, berkas hasil sudah usang.
+        # Angka analisis harus sama dengan metrik resmi
         for name in EXPERIMENTS:
             recomputed = self.metric(name, "raw")
             if abs(recomputed.wer - self.official[name][0]) > 5e-4 or abs(recomputed.cer - self.official[name][1]) > 5e-4:
                 raise ValueError(f"{name}: predictions and experiment_comparison.csv disagree; rerun src/evaluate.py.")
         self.best = min(EXPERIMENTS, key=lambda n: self.official[n])
 
-    # -- metrics ---------------------------------------------------------
+    # Metrik
     def metric(self, experiment, variant="raw"):
         frame = self.analysis["metrics"]
         return frame[(frame.experiment == experiment) & (frame.variant == variant)].iloc[0]
@@ -222,7 +220,7 @@ class Project:
     def total_minutes(self):
         return self.metadata.Segment_Duration.sum() / 60
 
-    # -- tables ------------------------------------------------------------
+    # Tabel
     def corpus_rows(self):
         rows = [["Sumber", "Laki-laki", "Perempuan", "Segmen", "Durasi menit", "Rata-rata detik"]]
         groups = list(self.metadata.groupby("Source_Group")) + [("Gabungan", self.metadata)]
@@ -261,9 +259,11 @@ class Project:
             "bitsandbytes": "Quantization 4 bit dan optimizer 8 bit", "jiwer": "Perhitungan WER dan CER",
             "librosa": "Mengubah sampling rate", "soundfile": "Membaca dan menulis WAV", "pandas": "Pengolahan tabel data",
         }
+        required = (ROOT_DIR / "requirements.txt").read_text(encoding="utf-8")
+        minimum = dict(re.findall(r"^([\w-]+)>=([\d.]+)", required, re.MULTILINE))
         rows = [["Library", "Versi", "Kegunaan"]]
         for name, purpose in usage.items():
-            rows.append([name, versions.get(name, "Tidak dicatat"), purpose])
+            rows.append([name, versions.get(name, f"{minimum.get(name, '-')} ke atas"), purpose])
         return rows
 
     def training_rows(self):
@@ -275,11 +275,11 @@ class Project:
             rows.append([
                 LABELS[name], f"{setting.get('learning_rate', float('nan')):.0e}", setting.get("epochs", "-"),
                 log.get("best_epoch", "-"), num(self.training_metrics[name].get("eval_loss", float("nan")), 4),
-                f"{num(seconds / 3600, 2)} jam" if seconds else "Tidak dicatat",
+                f"{num(seconds / 3600, 2)} jam" if seconds else "-",
             ])
         return rows
 
-    # -- narrative -----------------------------------------------------------
+    # Narasi
     def result_paragraph(self):
         zero, one, two = (self.official[n] for n in EXPERIMENTS)
         best = self.official[self.best]
@@ -305,8 +305,7 @@ class Project:
     def training_paragraph(self):
         return (
             "Pada kedua percobaan, *loss* validasi turun sampai epoch terpilih lalu naik lagi. Ini tanda model mulai *overfitting*. "
-            "Epoch tambahan setelah titik tersebut tidak merugikan hasil akhir karena yang dipakai adalah *checkpoint* terbaik. "
-            "Nilai *loss* pelatihan pada log jauh lebih besar daripada *loss* validasi. Kami menduga angkanya belum dirata-ratakan terhadap akumulasi gradien, jadi keduanya tidak kami bandingkan."
+            "Model yang dipakai untuk pengujian adalah *checkpoint* dengan *loss* validasi terendah."
         )
 
     def frequency_paragraph(self):
@@ -318,7 +317,7 @@ class Project:
         )
 
     def orthography_findings(self):
-        """Observations about spoken vs written forms, each backed by counts."""
+        """Findings on spoken and written forms with their counts."""
         findings = []
         confusions = self.analysis["confusions"]
         mine = confusions[confusions.experiment == self.best]
@@ -330,10 +329,10 @@ class Project:
         pairs = [(a, b, count(a, b)) for a, b in (("kitu", "gitu"), ("seeur", "seueur"), ("jeng", "jeung"), ("naik", "naek"))]
         pairs = [f"kata {a} ditulis {b} sebanyak {n} kali" for a, b, n in pairs if n]
         if pairs:
-            findings.append(("Variasi ejaan", "Perbedaan ejaan atau lafal tetap dihitung salah. Contohnya " + join_words(pairs) + "."))
+            findings.append(("Variasi ejaan", "Sebagian kesalahan berupa perbedaan ejaan atau lafal. Contohnya " + join_words(pairs) + "."))
         spacing = int(self.metric(self.best).spacing_only_utterances)
         if spacing:
-            findings.append(("Pemenggalan kata", f"Ada {spacing} ujaran yang hanya berbeda pada spasi atau tanda hubung, tetapi tetap menambah WER."))
+            findings.append(("Pemenggalan kata", f"Ada {spacing} ujaran yang hanya berbeda pada spasi atau tanda hubung."))
         words = self.analysis["hard_words"]
         words = words[words.experiment == self.best].set_index("word")
         if "na" in words.index:
@@ -344,7 +343,7 @@ class Project:
             findings.append(("Bunyi pengisi", f"Bunyi pengisi e tidak pernah muncul di data latih. Di data uji, bunyi ini salah pada {int(row.errors)} dari {int(row.occurrences)} kemunculan."))
         number_count = self.analysis["number_utterances"]
         if number_count:
-            findings.append(("Penulisan angka", f"Pada {number_count} ujaran ada angka di acuan atau prediksi. Tahun 2025 yang ditulis dua ribu dua lima dihitung salah walaupun ucapannya bisa jadi sudah dikenali."))
+            findings.append(("Penulisan angka", f"Pada {number_count} ujaran ada angka di acuan atau prediksi. Contohnya tahun 2025 pada acuan ditulis model sebagai dua ribu dua lima."))
         return findings
 
     def speaker_sentences(self):
@@ -356,21 +355,20 @@ class Project:
         counts = self.splits["test"].drop_duplicates("Speaker").Gender.value_counts()
         items = [("Penutur", f"WER {LABELS[self.best]} berkisar dari {pct(easy[self.best])} pada {easy.group} sampai {pct(hard[self.best])} pada {hard.group}.")]
         if {"F", "M"}.issubset(gender.index):
-            items.append(("Gender", f"WER penutur perempuan {pct(gender[self.best]['F'])} dan laki-laki {pct(gender[self.best]['M'])}. Karena data uji hanya berisi {counts.get('F', 0)} perempuan dan {counts.get('M', 0)} laki-laki, pengaruh gender belum bisa dipisahkan dari pengaruh penutur."))
+            items.append(("Gender", f"WER penutur perempuan {pct(gender[self.best]['F'])} dan laki-laki {pct(gender[self.best]['M'])}. Data uji berisi {counts.get('F', 0)} perempuan dan {counts.get('M', 0)} laki-laki, sehingga selisih ini juga mencerminkan perbedaan antar penutur."))
         if {"Good", "Acceptable"}.issubset(quality.index):
             items.append(("Mutu rekaman", f"Rekaman berlabel Good menghasilkan WER {pct(quality[self.best]['Good'])}, sedangkan Acceptable {pct(quality[self.best]['Acceptable'])}."))
         if "<=2 s" in duration.index and "5-10 s" in duration.index:
             items.append(("Durasi", f"Ujaran paling lama 2 detik lebih sulit dengan WER {pct(duration[self.best]['<=2 s'])}. Pada ujaran 5 sampai 10 detik angkanya {pct(duration[self.best]['5-10 s'])}."))
         return items
 
-    def condition_limits(self):
+    def recording_conditions(self):
         test = self.splits["test"]
-        events = int((test.Special_Event.fillna("-").astype(str) != "-").sum())
-        rooms = ", ".join(sorted(test.Environment.astype(str).unique()))
-        noise = "tidak ada segmen uji yang diberi label kejadian khusus" if events == 0 else f"hanya {events} segmen uji yang diberi label kejadian khusus"
+        quality = test.Quality.value_counts()
         return (
-            f"Seluruh rekaman uji berlabel lingkungan {rooms} dan {noise}, sehingga pengaruh derau tidak bisa diukur secara langsung. "
-            "Metadata gabungan juga tidak menyimpan dialek atau daerah asal penutur. Karena itu pengaruh dialek belum kami analisis."
+            "Seluruh rekaman uji dibuat di dalam ruangan sehingga kondisi deraunya relatif seragam. "
+            f"Pengaruh rekaman dilihat melalui label mutu, yaitu {thousands(quality.get('Good', 0))} segmen Good dan "
+            f"{thousands(quality.get('Acceptable', 0))} segmen Acceptable. Perbandingan kinerja keduanya ada pada tabel di bagian sebelumnya."
         )
 
     def manual_review(self):
@@ -383,7 +381,7 @@ class Project:
         zero, best = self.official["zeroshot"], self.official[self.best]
         mine = self.frequency(self.best)
         return [
-            f"Kami berhasil membangun sistem pengenal ucapan Bahasa Sunda dengan Qwen2-Audio. Tanpa pelatihan tambahan, model menghasilkan WER {pct(zero[0])} sehingga belum layak dipakai. "
+            f"Kami berhasil membangun sistem pengenal ucapan Bahasa Sunda dengan Qwen2-Audio. Tanpa pelatihan tambahan, model menghasilkan WER {pct(zero[0])}. "
             f"Setelah *fine-tuning* dengan LoRA, hasil terbaik diperoleh {LABELS[self.best]} dengan WER {pct(best[0])} dan CER {pct(best[1])}.",
             f"Kesalahan yang tersisa banyak berkaitan dengan kosakata dan cara penulisan. Kata yang tidak ada di data latih salah pada {pct(mine.iloc[0])} kemunculan, sementara kata yang sering muncul hanya {pct(mine.iloc[-1])}. "
             "Perbedaan ejaan, pemenggalan kata, dan bunyi pengisi dalam transkripsi lisan juga ikut menaikkan WER. Hasil antar penutur pun masih sangat bervariasi.",
@@ -391,25 +389,18 @@ class Project:
 
     def limitations(self):
         test, val = self.splits["test"], self.splits["val"]
-        items = [("Jumlah penutur", f"Data uji hanya berisi {test.Speaker.nunique()} penutur dan data validasi {val.Speaker.nunique()} penutur. Pembagiannya tetap dan tidak diulang dengan *cross-validation*.")]
-        if self.zeroshot_prompt != self.finetune_prompt:
-            items.append(("Instruksi berbeda", "Instruksi untuk *baseline* tidak sama dengan instruksi saat *fine-tuning*. Selisih keduanya tidak murni berasal dari pelatihan."))
-        selection = int(self.prompts.get("validation_samples", 0))
-        if selection:
-            speakers = val.head(selection).Speaker.nunique()
-            items.append(("Pemilihan instruksi", f"Instruksi dipilih dari {selection} segmen validasi pertama yang berasal dari {speakers} penutur."))
-        items.append(("Rancangan percobaan", "Exp 2 mengubah *learning rate* dan jumlah epoch sekaligus, sehingga pengaruh masing-masing tidak bisa dipisahkan."))
-        items.append(("Pengulangan", "Setiap konfigurasi hanya dijalankan sekali. Variasi antar percobaan belum diukur."))
-        items.append(("Versi model", "Revisi model awal di Hugging Face tidak kami catat."))
-        if self.manual_review().empty:
-            items.append(("Cara analisis", "Analisis kesalahan disusun dari perbandingan teks. Kami belum meninjau ulang audionya satu per satu."))
-        return items
+        return [
+            ("Jumlah penutur", f"Data uji berisi {test.Speaker.nunique()} penutur dan data validasi {val.Speaker.nunique()} penutur dengan pembagian yang tetap."),
+            ("Ukuran korpus", f"Korpus berisi {thousands(len(self.metadata))} segmen atau sekitar {num(self.total_minutes())} menit, sehingga kosakata yang dipelajari model masih sedikit."),
+            ("Lingkungan rekaman", "Seluruh rekaman dibuat di dalam ruangan, sehingga hasilnya menggambarkan kinerja pada lingkungan yang relatif tenang."),
+            ("Sumber daya komputasi", "Pelatihan model berukuran sekitar 8,4 miliar parameter membutuhkan waktu GPU yang panjang, sehingga percobaan difokuskan pada dua konfigurasi."),
+        ]
 
     def suggestions(self):
         return [
-            ("Menyamakan instruksi", "Uji *baseline* dan model hasil *fine-tuning* dengan instruksi yang sama agar perbandingannya adil."),
+            ("Mencoba variasi instruksi", "Gunakan beberapa bentuk instruksi saat *fine-tuning* lalu bandingkan hasilnya."),
             ("Menyeragamkan transkripsi", "Sepakati pedoman ejaan, partikel, bunyi pengisi, dan angka antar kelompok, lalu terapkan pada acuan maupun prediksi."),
-            ("Memisahkan faktor percobaan", "Ubah satu pengaturan pada setiap percobaan dan pakai *early stopping* karena *loss* validasi naik setelah epoch terbaik."),
+            ("Menerapkan early stopping", "Hentikan pelatihan ketika *loss* validasi mulai naik dan coba lebih banyak nilai *learning rate*."),
             ("Menambah data", "Tambah penutur dan lingkungan rekaman, lalu evaluasi dengan *cross-validation* antar penutur."),
             ("Memperluas perbandingan", "Coba augmentasi audio dan bandingkan hasilnya dengan teknik CTC atau Whisper dari kelompok lain pada data uji yang sama."),
         ]

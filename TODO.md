@@ -1,8 +1,6 @@
 # Status Pengerjaan Tugas Besar Fase 2
 
-Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab (`notebook/colab_pipeline.ipynb`). Laporan PDF dibangun dari hasil tersebut. Salindia sudah dibangun mengikuti templat. Review audio manual belum dilakukan, dan identitas anggota belum diisi.
-
-## Tahap 3: Eksperimen Baseline dan Fine-Tuning
+## Tahap 3 Eksperimen Baseline dan Fine-Tuning
 
 ### Infrastruktur GPU
 
@@ -26,7 +24,7 @@ Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab 
 - [x] Implementasikan evaluasi validation, pemilihan checkpoint terbaik, penyimpanan adapter, dan prediksi test.
 - [x] Jalankan kedua eksperimen dan tinjau loss validation.
 
-## Tahap 4: Evaluasi dan Error Analysis
+## Tahap 4 Evaluasi dan Error Analysis
 
 - [x] Implementasikan perhitungan WER dan CER serta tabel perbandingan di `src/evaluate.py`.
 - [x] Implementasikan ringkasan metrik per penutur, kualitas, lingkungan, dan sumber korpus.
@@ -34,7 +32,7 @@ Eksperimen baseline, Exp 1, Exp 2, evaluasi, dan demo sudah dijalankan di Colab 
 - [x] Jalankan evaluasi setelah semua prediksi tersedia.
 - [ ] Tinjau audio dan lengkapi kategori serta catatan penyebab kesalahan.
 
-## Tahap 5: Demo, Laporan, dan Presentasi
+## Tahap 5 Demo, Laporan, dan Presentasi
 
 - [x] Implementasikan inferensi satu audio melalui `src/inference.py`.
 - [x] Implementasikan generator laporan PDF 12 bab melalui `src/build_report.py`.

@@ -1,7 +1,7 @@
 # Ringkasan Pembagian Data (Speaker-Independent Split)
 
-- **Total Segmen Valid (<= 30 dtk):** 3279 segmen (0 segmen > 30 dtk disaring)
-- **Metode Partisi:** *Strict Speaker-Independent Split* (0% tumpang tindih penutur antar-partisi)
+- **Total segmen** 3279, dengan 0 segmen di atas 30 detik disaring
+- **Metode partisi** *speaker-independent split* tanpa tumpang tindih penutur antar partisi
 
 | Partisi | Jumlah Penutur | Daftar ID Penutur | Jumlah Segmen | Total Durasi (Menit) |
 | :--- | :---: | :--- | :---: | :---: |

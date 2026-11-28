@@ -9,7 +9,7 @@ def create_speaker_independent_splits(input_csv: str, out_dir: str):
     os.makedirs(out_dir, exist_ok=True)
     df = pd.read_csv(input_csv)
 
-    # Opsional: saring segmen > 30 detik agar tidak terpotong encoder Qwen-Audio
+    # Saring segmen lebih dari 30 detik sesuai batas encoder Qwen-Audio
     df_filtered = df[df['Segment_Duration'] <= 30.0].copy()
     dropped = len(df) - len(df_filtered)
 
@@ -17,7 +17,7 @@ def create_speaker_independent_splits(input_csv: str, out_dir: str):
     test_df = df_filtered[df_filtered['Speaker'].isin(TEST_SPEAKERS)].copy()
     train_df = df_filtered[~df_filtered['Speaker'].isin(VAL_SPEAKERS + TEST_SPEAKERS)].copy()
 
-    # Validasi ketat anti-leakage antar-penutur
+    # Pastikan penutur tidak tumpang tindih antar partisi
     train_spk = set(train_df['Speaker'])
     val_spk = set(val_df['Speaker'])
     test_spk = set(test_df['Speaker'])
@@ -30,11 +30,11 @@ def create_speaker_independent_splits(input_csv: str, out_dir: str):
     val_df.to_csv(os.path.join(out_dir, 'val.csv'), index=False)
     test_df.to_csv(os.path.join(out_dir, 'test.csv'), index=False)
 
-    # Buat dokumentasi split_summary.md otomatis untuk syarat Butir 6.3
+    # Buat dokumentasi pembagian data
     summary_lines = [
         "# Ringkasan Pembagian Data (Speaker-Independent Split)\n",
-        f"- **Total Segmen Valid (<= 30 dtk):** {len(df_filtered)} segmen ({dropped} segmen > 30 dtk disaring)",
-        "- **Metode Partisi:** *Strict Speaker-Independent Split* (0% tumpang tindih penutur antar-partisi)\n",
+        f"- **Total segmen** {len(df_filtered)}, dengan {dropped} segmen di atas 30 detik disaring",
+        "- **Metode partisi** *speaker-independent split* tanpa tumpang tindih penutur antar partisi\n",
         "| Partisi | Jumlah Penutur | Daftar ID Penutur | Jumlah Segmen | Total Durasi (Menit) |",
         "| :--- | :---: | :--- | :---: | :---: |"
     ]

@@ -62,7 +62,7 @@ class Slide:
 
     def shape(self, name, x, y, w, h, paragraphs=None, fill=None, line=None, shadow=False, radius=None,
               geometry="rect", align="l", anchor="ctr", inset=0, spacing=1.25, line_width=1.0):
-        """paragraphs is a list; each item is a run or a list of runs."""
+        """Draw one shape. Each paragraph is a run or a list of runs."""
         if radius is not None:
             geometry = "roundRect"
             adjust = min(50000, int(radius / min(w, h) * 100000))
@@ -138,7 +138,7 @@ class Slide:
             f'<a:rPr lang="id-ID" sz="1000"><a:solidFill><a:srgbClr val="{GRAY}"/></a:solidFill><a:latin typeface="Poppins"/></a:rPr><a:t>1</a:t></a:fld></a:p></p:txBody></p:sp>'
         )
 
-    # -- composite elements ----------------------------------------------------
+    # Elemen gabungan
     def callout(self, x, y, w, h, content, size=16):
         self.shape("Callout", x, y, w, h, [run(content, size, WHITE)], fill=PURPLE, radius=9, align="ctr", inset=14)
 

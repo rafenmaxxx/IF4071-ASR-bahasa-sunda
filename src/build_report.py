@@ -28,7 +28,7 @@ from report_data import (
 
 
 PAGE_WIDTH, PAGE_HEIGHT = letter
-# Ukuran berikut diukur dari templat laporan (Letter, margin 1 inci, ekspor Google Docs).
+# Ukuran halaman mengikuti templat laporan
 MARGIN = 72
 RIGHT_MARGIN = 69      # teks templat berakhir di 543 pt
 TEXT_WIDTH = PAGE_WIDTH - MARGIN - RIGHT_MARGIN
@@ -127,7 +127,7 @@ def draw_cover(canvas):
 class ReportDocument(BaseDocTemplate):
     def __init__(self, path):
         super().__init__(str(path), pagesize=letter, title="Laporan Tugas Besar Fase 2", author="Kelompok IF4071")
-        # Tinggi ditambah 1 pt agar baseline baris pertama sama dengan templat.
+        # Baseline baris pertama disamakan dengan templat
         frame = Frame(MARGIN, MARGIN, TEXT_WIDTH, PAGE_HEIGHT - 2 * MARGIN + 1, 0, 0, 0, 0)
         self.addPageTemplates([PageTemplate("page", [frame], onPage=self.draw_page)])
 
@@ -148,7 +148,7 @@ class ReportDocument(BaseDocTemplate):
 class Report:
     def __init__(self):
         self.styles = make_styles()
-        self.story = [Spacer(1, 1)]  # halaman sampul digambar langsung pada halaman pertama
+        self.story = [Spacer(1, 1)]  # tempat untuk halaman sampul
         self.number = ""
         self.table_count = 0
         self.figure_count = 0
@@ -156,7 +156,7 @@ class Report:
         self.block_indent = 0
         self._after_heading = False
 
-    # -- headings --------------------------------------------------------
+    # Judul
     def _heading(self, text, style, level, bullet=None, label=None):
         chosen = self.styles[style]
         if self._after_heading:
@@ -193,7 +193,7 @@ class Report:
         self.story.append(CondPageBreak(90))
         self._heading(title, "plain_section", 3)
 
-    # -- content -----------------------------------------------------------
+    # Isi
     def _style(self, **changes):
         return ParagraphStyle("local", parent=self.styles["body"], **changes)
 
@@ -233,7 +233,7 @@ class Report:
         if group:
             commands += [("NOSPLIT", (0, start), (-1, start + group - 1)) for start in range(1, len(rows), group)]
         table.setStyle(TableStyle(commands))
-        table.spaceAfter = 12  # a Spacer here could spill over and leave a blank page
+        table.spaceAfter = 12  # jarak setelah tabel
         label = f"Tabel {self.number}.{self.table_count}." if self.number else f"Tabel {self.table_count}."
         title = Paragraph(f"{label} {rich(caption)}",
                           ParagraphStyle("cap", parent=self.styles["caption"], leftIndent=self.block_indent))
@@ -266,7 +266,7 @@ def table_commands():
 
 
 def tight_dots():
-    """The template uses closely spaced leader dots; ReportLab spaces them out by default."""
+    """Use closely spaced leader dots as in the template."""
     original = tableofcontents.drawPageNumbers
     if getattr(original, "tight", False):
         return
@@ -332,7 +332,7 @@ def corpus(project, report):
     report.table("Jumlah segmen menurut perangkat rekam", project.count_rows("Device", "Perangkat"), [2.4, 1, 1.1, 1, 1])
     report.text(
         f"Durasi segmen berada di antara {num(metadata.Segment_Duration.min(), 2)} dan {num(metadata.Segment_Duration.max(), 2)} detik. "
-        "Perangkat berlabel *Unknown* berarti jenisnya tidak tercatat pada metadata asal. Semua rekaman dibuat di dalam ruangan."
+        "Label *Unknown* dipakai untuk rekaman tanpa keterangan perangkat. Semua rekaman dibuat di dalam ruangan."
     )
 
 
@@ -396,7 +396,7 @@ def implementation(project, report):
         "Jumlah laki-laki dan perempuan dibuat seimbang, dan kedua kelompok sumber hadir pada data validasi maupun uji. Tidak ada penutur yang muncul di lebih dari satu bagian."
     )
     report.table("Pembagian data berdasarkan penutur", project.split_rows(), [1.4, 1.1, 1.4, 1.1, 1, 2.6])
-    report.text("Cara ini punya keterbatasan karena hasil evaluasi bergantung pada penutur yang terpilih. *Cross-validation* antar penutur tidak kami jalankan karena setiap lipatan berarti melatih ulang model berukuran besar.")
+    report.text("Pembagian tetap dipilih karena *cross-validation* antar penutur memerlukan pelatihan ulang model berukuran besar pada setiap lipatan. Hasil evaluasi dengan demikian mencerminkan penutur yang terpilih sebagai data uji.")
     report.subsection("2.4.3", "Kode Program dan Library")
     gpu = environment.get("gpu")
     hardware = f" di Google Colab dengan GPU {gpu} berkapasitas sekitar {environment.get('vram_gb', 0):.0f} GB" if gpu else ""
@@ -426,8 +426,8 @@ def scenarios(project, report):
         [item["prompt_number"], item["prompt"], pct(item["wer"])] for item in candidates
     ], [0.6, 6, 1])
     report.text(
-        f"Instruksi nomor {project.prompts.get('selected', {}).get('prompt_number')} memberi hasil terbaik. "
-        f"Namun pelatihan dan inferensi model hasil *fine-tuning* memakai instruksi nomor {project.prompt_number(project.finetune_prompt)}."
+        f"Instruksi nomor {project.prompts.get('selected', {}).get('prompt_number')} memberi WER terendah sehingga dipakai pada *baseline*. "
+        f"Model hasil *fine-tuning* dilatih dan diuji dengan instruksi nomor {project.prompt_number(project.finetune_prompt)}."
     )
     report.subsection("2.5.2", "Fine-tuning")
     report.text("Exp 1 dan Exp 2 berbeda pada *learning rate* dan jumlah epoch. Pengaturan lainnya dibuat sama seperti pada tabel berikut.")
@@ -464,7 +464,7 @@ def results(project, report):
     report.text(project.result_paragraph())
 
     report.subsection("2.6.2", "Pengaruh Pasca-pemrosesan")
-    report.text("Kami juga menghitung ulang metrik setelah teks prediksi dirapikan. Angka ini hanya analisis tambahan dan tidak menggantikan hasil utama.")
+    report.text("Kami juga menghitung ulang metrik setelah teks prediksi dirapikan. Hasilnya disajikan sebagai analisis tambahan.")
     rows, spans = [["Perlakuan prediksi", "Metrik", *[LABELS[n] for n in EXPERIMENTS]]], []
     for variant, label in (("raw", "Apa adanya"), ("normalized", "Dinormalisasi"), ("normalized_no_preamble", "Dinormalisasi tanpa pengantar")):
         start = len(rows)
@@ -548,8 +548,8 @@ def error_analysis(project, report):
             spans.append(((0, start), (0, len(rows) - 1)))
         report.table(f"{label} menurut kategori data uji", rows, [1.4, 2.2, 1.1, 1.2, 1.1, 1.1], spans=spans)
 
-    report.subsection("2.7.4", "Derau dan Dialek")
-    report.text(project.condition_limits())
+    report.subsection("2.7.4", "Kondisi Rekaman")
+    report.text(project.recording_conditions())
 
     report.subsection("2.7.5", "Bahasa Lisan dan Bentuk Tulisan")
     report.text(f"Sebagian kesalahan muncul karena bahasa lisan bisa ditulis dengan lebih dari satu cara. Hal berikut ditemukan pada keluaran {best}.")
@@ -575,7 +575,7 @@ def closing(project, report):
     report.plain_section("Kesimpulan")
     report.text(*project.conclusion_paragraphs(), first_line=True)
     report.plain_section("Keterbatasan")
-    report.text("Ada beberapa keterbatasan yang perlu diperhatikan saat membaca hasil ini.")
+    report.text("Pengerjaan tugas ini memiliki keterbatasan berikut.")
     report.numbered(project.limitations())
     report.plain_section("Saran Perbaikan")
     report.text("Untuk pengembangan selanjutnya, kami menyarankan beberapa hal berikut.")

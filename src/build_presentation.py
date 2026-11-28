@@ -158,7 +158,7 @@ def experiment_slides(deck, project):
     slide.table(["Nomor", "Instruksi", "WER"], [
         [item["prompt_number"], item["prompt"], pct(item["wer"])] for item in candidates
     ], [100, 590, 104], 128, row_height=80, size=12, highlight=[i for i, c in enumerate(candidates) if c["prompt_number"] == selected])
-    slide.note(64.8, 420, 830, 50, f"Baseline memakai instruksi nomor {selected}, sedangkan fine-tuning memakai instruksi nomor {tuned_prompt}", MAGENTA, 13)
+    slide.note(64.8, 420, 830, 50, f"Baseline memakai instruksi nomor {selected} dan fine-tuning memakai instruksi nomor {tuned_prompt}", MAGENTA, 13)
 
 
 def result_slides(deck, project):
@@ -267,11 +267,11 @@ def closing_slides(deck, project):
     slide.numbered_cards([
         ("Fine-tuning sangat berpengaruh", f"WER turun dari {pct(zero[0])} menjadi {pct(best[0])} dan CER dari {pct(zero[1])} menjadi {pct(best[1])}."),
         ("Konfigurasi terbaik", f"{LABELS[project.best]} unggul tipis dengan learning rate 2e-4. Checkpoint terpilih berasal dari epoch kedua."),
-        ("Kosakata masih membatasi", f"Kata baru salah pada {pct(mine.iloc[0])} kemunculan, jauh di atas kata yang sering muncul."),
+        ("Peran kosakata", f"Kata baru salah pada {pct(mine.iloc[0])} kemunculan, jauh di atas kata yang sering muncul."),
         ("Penutur berbeda, hasil berbeda", dict(project.speaker_sentences())["Penutur"]),
     ], y=92, height=90, gap=12)
 
-    slide = content(deck, "Keterbatasan", "Percobaan")
+    slide = content(deck, "Keterbatasan", "Pengerjaan")
     slide.numbered_cards(project.limitations()[:4], y=92, height=90, gap=12)
 
     slide = content(deck, "Pengembangan", "Selanjutnya")
