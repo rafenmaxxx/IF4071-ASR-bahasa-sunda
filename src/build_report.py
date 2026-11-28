@@ -310,6 +310,27 @@ def build_report(project, report):
     report.section("7.3 Demonstrasi sistem")
     report.text("Satu audio dapat ditranskripsi dengan perintah berikut.", demo["command"],
                 f"Referensi: {demo['reference']}. Prediksi: {demo['prediction']}.")
+    if project.has_extra_experiments():
+        report.section("7.4 Eksperimen tambahan: kontrol prompt dan variasi decoding")
+        report.text(
+            "Eksperimen tambahan mengevaluasi zero-shot menggunakan Prompt 1 (sama dengan prompt pelatihan LoRA) "
+            "serta decoding beam search pada adapter Exp 2 tanpa pelatihan ulang."
+        )
+        report.table(
+            "Perbandingan baseline dan eksperimen tambahan pada test set",
+            project.extra_comparison_rows(),
+            [3.2, 1.4, 1.4, 1.9, 1.6, 1.1, 1.6, 1.8],
+        )
+        findings = project.extra_findings()
+        if findings:
+            report.bullets(findings)
+        diff_rows = project.extra_beam_diff_rows()
+        if len(diff_rows) > 1:
+            report.table(
+                "Contoh perbedaan prediksi Exp 2 Greedy vs Beam Search",
+                diff_rows,
+                [2.2, 3.6, 3.6, 3.6, 1.8],
+            )
 
     report.chapter("8. Analisis Kesalahan")
     report.text(

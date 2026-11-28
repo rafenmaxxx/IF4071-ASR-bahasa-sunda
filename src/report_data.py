@@ -10,11 +10,10 @@ import subprocess
 
 import pandas as pd
 
-from analyze_errors import DURATION_LABELS, EXPERIMENTS, ROOT_DIR, run_analysis
+from analyze_errors import DURATION_LABELS, EXPERIMENTS, ROOT_DIR, extra_experiment_label, run_analysis
 
 
 LABELS = {"zeroshot": "Zero-shot", "exp1": "Exp 1", "exp2": "Exp 2"}
-# Palet kategorikal tervalidasi (mode terang); warna mengikuti skenario, bukan peringkat.
 COLORS = {"zeroshot": "#2a78d6", "exp1": "#eb6834", "exp2": "#1baf7a"}
 FALLBACK_REPOSITORY = "https://github.com/rafenmaxxx/IF4071-ASR-bahasa-sunda"
 CORPUS_REPOSITORIES = {
@@ -121,6 +120,8 @@ class Project:
         self.training_metrics = {n: read_json(f"results/{n}_training_metrics.json") for n in ("exp1", "exp2")}
         self.log = self.analysis["training_log"]
         self.review = read_csv("results/error_analysis_samples.csv")
+        self.extra_comparison = read_csv("results/new_experiments_comparison.csv")
+        self.extra_summary = read_json("results/new_experiments_summary.json")
 
         baseline = read_csv("results/zeroshot_predictions.csv")
         self.zeroshot_prompt = str(baseline["prompt"].iloc[0]) if "prompt" in baseline else ""
@@ -338,8 +339,11 @@ class Project:
         items = [
             f"Test set hanya {self.splits['test'].Speaker.nunique()} penutur dan validation {self.splits['val'].Speaker.nunique()} penutur dengan satu split tetap, tanpa cross-validation.",
         ]
-        if self.zeroshot_prompt != self.finetune_prompt:
+        has_p1 = "zeroshot_prompt1_vs_prompt3" in self.extra_summary.get("deltas", {})
+        if self.zeroshot_prompt != self.finetune_prompt and not has_p1:
             items.append("Prompt zero-shot (dipilih dari validation) berbeda dengan prompt yang dipakai saat fine-tuning dan inferensinya, sehingga perbandingan tidak murni menguji efek fine-tuning.")
+        elif has_p1:
+            items.append("Baseline resmi zero-shot memakai Prompt 3 sementara fine-tuning memakai Prompt 1; pembanding terkontrol dengan Prompt 1 disajikan terpisah pada Subbab 7.4.")
         selection = int(self.prompts.get("validation_samples", 0))
         speakers = self.splits["val"].head(selection).Speaker.nunique() if selection else 0
         if selection:
@@ -352,13 +356,17 @@ class Project:
         return items
 
     def suggestions(self):
-        return [
-            "Samakan prompt zero-shot dan fine-tuning, atau evaluasi zero-shot dengan prompt yang sama sebagai pembanding tambahan.",
+        has_p1 = "zeroshot_prompt1_vs_prompt3" in self.extra_summary.get("deltas", {})
+        items = []
+        if not has_p1:
+            items.append("Samakan prompt zero-shot dan fine-tuning, atau evaluasi zero-shot dengan prompt yang sama sebagai pembanding tambahan.")
+        items.extend([
             "Seragamkan pedoman transkripsi (ejaan, partikel, filler, angka) antar-kelompok dan terapkan normalisasi yang sama pada referensi dan prediksi.",
             "Variasikan satu faktor per eksperimen dan gunakan early stopping, karena loss validasi naik setelah epoch terbaik.",
             "Tambah penutur dan lingkungan rekaman, serta gunakan cross-validation antar-penutur.",
             "Coba augmentasi audio (kecepatan, noise) dan bandingkan dengan teknik CTC atau Whisper dari kelompok lain pada test set yang sama.",
-        ]
+        ])
+        return items
 
     def demo(self):
         predictions = read_csv("results/exp2_predictions.csv")
@@ -370,6 +378,69 @@ class Project:
 
     def examples(self):
         return self.analysis["examples"]
+
+    def has_extra_experiments(self):
+        return not self.extra_comparison.empty
+
+    def extra_comparison_rows(self):
+        if self.extra_comparison.empty:
+            return []
+        raw = self.extra_comparison[self.extra_comparison["variant"] == "raw"].copy()
+        clean = self.extra_comparison[self.extra_comparison["variant"] == "normalized_no_preamble"].set_index("experiment")
+        rows = [["Skenario", "WER", "CER", "WER (bersih)", "Pengantar", "CJK", "Tepat", "Detik/uji"]]
+        for row in raw.itertuples(index=False):
+            clean_wer = clean.loc[row.experiment, "wer"] if row.experiment in clean.index else row.wer
+            latency = f"{row.seconds_per_sample:.2f}" if pd.notna(row.seconds_per_sample) else "-"
+            rows.append([
+                row.label,
+                pct(row.wer),
+                pct(row.cer),
+                pct(clean_wer),
+                int(row.preamble_count),
+                int(row.cjk_utterances),
+                f"{int(row.exact_utterances)}/{int(row.samples)}",
+                latency,
+            ])
+        return rows
+
+    def extra_findings(self):
+        findings = []
+        deltas = self.extra_summary.get("deltas", {})
+        if "zeroshot_prompt1_vs_prompt3" in deltas:
+            item = deltas["zeroshot_prompt1_vs_prompt3"]
+            findings.append(
+                f"Zero-shot Prompt 1 vs Prompt 3: selisih WER mentah {item['wer_raw_diff'] * 100:+.1f} poin "
+                f"(WER bersih {item['wer_clean_diff'] * 100:+.1f} poin), kalimat pengantar {item['preamble_prompt1']} vs {item['preamble_prompt3']}, "
+                f"dan aksara CJK {item['cjk_prompt1']} vs {item['cjk_prompt3']} ujaran."
+            )
+        for beam in self.extra_summary.get("beam_comparisons", []):
+            lat = f" dengan waktu {beam['seconds_per_sample']:.2f} detik/ujaran" if beam.get("seconds_per_sample") else ""
+            beam_label = extra_experiment_label(beam["beam"])
+            findings.append(
+                f"{beam_label} vs Exp 2 Greedy: selisih WER {beam['wer_raw_diff'] * 100:+.2f} poin "
+                f"(CER {beam['cer_raw_diff'] * 100:+.2f} poin){lat}; "
+                f"{beam['improved_utterances']} ujaran membaik, {beam['worsened_utterances']} memburuk, "
+                f"{beam['unchanged_wer_utterances']} tetap."
+            )
+        return findings
+
+    def extra_beam_diff_rows(self, limit=4):
+        beams = self.extra_summary.get("beam_comparisons", [])
+        if not beams:
+            return []
+        examples = beams[0].get("examples", [])[:limit]
+        if not examples:
+            return []
+        rows = [["Penutur", "Referensi", "Exp 2 Greedy", extra_experiment_label(beams[0]["beam"]), "Delta WER"]]
+        for item in examples:
+            rows.append([
+                item["Speaker"],
+                shorten(item["reference"], 90),
+                shorten(item["greedy"], 90),
+                shorten(item["beam"], 90),
+                f"{item['delta_wer'] * 100:+.1f}%",
+            ])
+        return rows
 
 
 def shorten(text, limit=140):

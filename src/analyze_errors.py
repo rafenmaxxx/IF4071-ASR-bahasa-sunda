@@ -23,6 +23,7 @@ EXPERIMENTS = ("zeroshot", "exp1", "exp2")
 # Pembuka berbahasa Inggris yang kadang ditambahkan model pretrained, mis.
 # "The transcription of the spoken Sundanese words is: ..."
 PREAMBLE = re.compile(r"^\s*the\b[^:]{0,90}?(?:\bis\b|:)\s*:?\s*", re.IGNORECASE)
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 DURATION_BINS = [0, 2, 5, 10, 30]
 DURATION_LABELS = ["<=2 s", "2-5 s", "5-10 s", "10-30 s"]
 FREQUENCY_LABELS = ["0 (tidak ada di train)", "1-2", "3-10", ">10"]
@@ -103,33 +104,45 @@ def load_predictions():
     return test
 
 
+def compute_variant_rows(name, references, raw_hypotheses, extra_fields=None):
+    """Compute raw, normalized, and normalized_no_preamble metrics for one experiment."""
+    rows = []
+    normalized = [normalize_sundanese_text(text) for text in raw_hypotheses]
+    stripped = [normalize_sundanese_text(PREAMBLE.sub("", text)) for text in raw_hypotheses]
+    preambles = sum(bool(PREAMBLE.match(text)) for text in raw_hypotheses)
+    cjk_count = sum(bool(CJK_RE.search(text)) for text in raw_hypotheses)
+    ref_words = sum(len(squeeze(text).split()) for text in references)
+    for variant, hypotheses in (("raw", raw_hypotheses), ("normalized", normalized), ("normalized_no_preamble", stripped)):
+        wer, cer = error_rates(references, hypotheses)
+        counts = Counter()
+        exact = spacing_only = 0
+        for reference, hypothesis in zip(references, hypotheses):
+            reference, hypothesis = squeeze(reference), squeeze(hypothesis)
+            counts.update(op for op, _, _ in align(reference.split(), hypothesis.split()))
+            if reference == hypothesis:
+                exact += 1
+            elif re.sub(r"[\s-]", "", reference) == re.sub(r"[\s-]", "", hypothesis):
+                spacing_only += 1
+        record = {
+            "experiment": name, "variant": variant, "samples": len(references), "wer": wer, "cer": cer,
+            "substitutions": counts["substitution"], "deletions": counts["deletion"],
+            "insertions": counts["insertion"],
+            "ref_words": ref_words,
+            "exact_utterances": exact, "spacing_only_utterances": spacing_only,
+            "preamble_count": preambles,
+        }
+        if extra_fields is not None:
+            record["cjk_utterances"] = cjk_count
+            record.update(extra_fields)
+        rows.append(record)
+    return rows
+
+
 def overall_metrics(test):
     rows = []
     references = test["clean_text"].tolist()
     for name in EXPERIMENTS:
-        raw = test[name].tolist()
-        normalized = [normalize_sundanese_text(text) for text in raw]
-        stripped = [normalize_sundanese_text(PREAMBLE.sub("", text)) for text in raw]
-        preambles = sum(bool(PREAMBLE.match(text)) for text in raw)
-        for variant, hypotheses in (("raw", raw), ("normalized", normalized), ("normalized_no_preamble", stripped)):
-            wer, cer = error_rates(references, hypotheses)
-            counts = Counter()
-            exact = spacing_only = 0
-            for reference, hypothesis in zip(references, hypotheses):
-                reference, hypothesis = squeeze(reference), squeeze(hypothesis)
-                counts.update(op for op, _, _ in align(reference.split(), hypothesis.split()))
-                if reference == hypothesis:
-                    exact += 1
-                elif re.sub(r"[\s-]", "", reference) == re.sub(r"[\s-]", "", hypothesis):
-                    spacing_only += 1
-            rows.append({
-                "experiment": name, "variant": variant, "samples": len(test), "wer": wer, "cer": cer,
-                "substitutions": counts["substitution"], "deletions": counts["deletion"],
-                "insertions": counts["insertion"],
-                "ref_words": sum(len(text.split()) for text in references),
-                "exact_utterances": exact, "spacing_only_utterances": spacing_only,
-                "preamble_count": preambles,
-            })
+        rows.extend(compute_variant_rows(name, references, test[name].tolist()))
     return pd.DataFrame(rows)
 
 
@@ -312,6 +325,178 @@ def training_log():
     return log
 
 
+def extra_experiment_label(name):
+    if name == "zeroshot":
+        return "Zero-shot (Prompt 3)"
+    if name == "zeroshot_prompt1":
+        return "Zero-shot (Prompt 1)"
+    if name == "exp1":
+        return "Exp 1 (Greedy)"
+    if name == "exp2":
+        return "Exp 2 (Greedy)"
+    match = re.match(r"^(exp\d+)_beam(\d+)(.*)$", name)
+    if match:
+        base, beams, suffix = match.groups()
+        extra = suffix.replace("_", " ").strip()
+        label = f"{base.replace('exp', 'Exp ')} (Beam {beams}"
+        return f"{label}, {extra})" if extra else f"{label})"
+    return name
+
+
+def discover_extra_experiments():
+    """Find prediction CSVs for additional prompt/decoding experiments."""
+    found = []
+    zs_p1 = RESULTS_DIR / "zeroshot_prompt1_predictions.csv"
+    if zs_p1.is_file():
+        found.append(("zeroshot_prompt1", zs_p1))
+    beam_paths = sorted(
+        list(RESULTS_DIR.glob("exp2_beam*_predictions.csv")) + list(RESULTS_DIR.glob("exp1_beam*_predictions.csv")),
+        key=lambda p: (p.name[:4], int(m.group(1)) if (m := re.search(r"beam(\d+)", p.name)) else 0, p.name),
+    )
+    for path in beam_paths:
+        name = path.name[: -len("_predictions.csv")]
+        found.append((name, path))
+    return found
+
+
+def read_timing_meta(name, pred_frame):
+    metrics_path = RESULTS_DIR / f"{name}_metrics.json"
+    if metrics_path.is_file():
+        meta = json.loads(metrics_path.read_text(encoding="utf-8"))
+        if meta.get("total_seconds") is not None:
+            return float(meta["total_seconds"]), meta.get("seconds_per_sample")
+    if "latency_seconds" in pred_frame.columns and pred_frame["latency_seconds"].notna().any():
+        total = float(pred_frame["latency_seconds"].sum())
+        return round(total, 3), round(total / len(pred_frame), 4)
+    return None, None
+
+
+def compare_beam_utterances(test, base_name, beam_name, limit=6):
+    """Compare utterance-level WER between greedy baseline and a beam search run."""
+    improved = worsened = unchanged = 0
+    changed_rows = []
+    for row in test.itertuples(index=False):
+        ref = row.clean_text
+        base_hyp = getattr(row, base_name)
+        beam_hyp = getattr(row, beam_name)
+        base_wer, _ = error_rates([ref], [base_hyp])
+        beam_wer, _ = error_rates([ref], [beam_hyp])
+        if beam_wer < base_wer - 1e-9:
+            improved += 1
+        elif beam_wer > base_wer + 1e-9:
+            worsened += 1
+        else:
+            unchanged += 1
+        if squeeze(base_hyp) != squeeze(beam_hyp):
+            changed_rows.append({
+                "Segment_Path": row.Segment_Path,
+                "Speaker": row.Speaker,
+                "reference": ref,
+                "greedy": base_hyp,
+                "beam": beam_hyp,
+                "greedy_wer": round(base_wer, 4),
+                "beam_wer": round(beam_wer, 4),
+                "delta_wer": round(beam_wer - base_wer, 4),
+            })
+    changed_rows.sort(key=lambda item: (item["delta_wer"], item["Segment_Path"]))
+    half = max(1, limit // 2)
+    selected = changed_rows[:half] + (changed_rows[-half:] if len(changed_rows) > half else [])
+    seen = set()
+    deduped = []
+    for item in selected:
+        if item["Segment_Path"] not in seen:
+            seen.add(item["Segment_Path"])
+            deduped.append(item)
+    return {
+        "base": base_name,
+        "beam": beam_name,
+        "improved_utterances": improved,
+        "worsened_utterances": worsened,
+        "unchanged_wer_utterances": unchanged,
+        "text_changed_utterances": len(changed_rows),
+        "examples": deduped[:limit],
+    }
+
+
+def run_extra_analysis(base_test):
+    extra_items = discover_extra_experiments()
+    if not extra_items:
+        return None
+    merged = base_test.copy()
+    timings = {}
+    all_names = ["zeroshot"]
+    for name, path in extra_items:
+        if name.startswith("zeroshot_"):
+            all_names.append(name)
+    all_names.extend(["exp1", "exp2"])
+    for name, path in extra_items:
+        if not name.startswith("zeroshot_"):
+            all_names.append(name)
+
+    for name, path in extra_items:
+        frame = pd.read_csv(path)
+        timings[name] = read_timing_meta(name, frame)
+        pred_col = frame[["Segment_Path", "prediction"]].rename(columns={"prediction": name})
+        merged = merged.merge(pred_col, on="Segment_Path", how="left", validate="one_to_one")
+        merged[name] = merged[name].fillna("").astype(str)
+
+    references = merged["clean_text"].tolist()
+    comp_rows = []
+    for name in all_names:
+        total_sec, sec_per_sample = timings.get(name, (None, None))
+        comp_rows.extend(compute_variant_rows(
+            name,
+            references,
+            merged[name].tolist(),
+            extra_fields={
+                "label": extra_experiment_label(name),
+                "total_seconds": total_sec,
+                "seconds_per_sample": sec_per_sample,
+            },
+        ))
+    comp_df = pd.DataFrame(comp_rows)
+
+    speaker_rows = []
+    for speaker, subset in merged.groupby("Speaker", sort=True):
+        for name in all_names:
+            wer, cer = error_rates(subset["clean_text"], subset[name])
+            speaker_rows.append({
+                "Speaker": speaker,
+                "experiment": name,
+                "label": extra_experiment_label(name),
+                "samples": len(subset),
+                "wer": wer,
+                "cer": cer,
+            })
+    speaker_df = pd.DataFrame(speaker_rows)
+
+    raw_map = comp_df[comp_df["variant"] == "raw"].set_index("experiment")
+    no_pre_map = comp_df[comp_df["variant"] == "normalized_no_preamble"].set_index("experiment")
+    summary = {"experiments": all_names, "deltas": {}, "beam_comparisons": []}
+    if "zeroshot_prompt1" in raw_map.index:
+        summary["deltas"]["zeroshot_prompt1_vs_prompt3"] = {
+            "wer_raw_diff": float(raw_map.loc["zeroshot_prompt1", "wer"] - raw_map.loc["zeroshot", "wer"]),
+            "cer_raw_diff": float(raw_map.loc["zeroshot_prompt1", "cer"] - raw_map.loc["zeroshot", "cer"]),
+            "wer_clean_diff": float(no_pre_map.loc["zeroshot_prompt1", "wer"] - no_pre_map.loc["zeroshot", "wer"]),
+            "preamble_prompt3": int(raw_map.loc["zeroshot", "preamble_count"]),
+            "preamble_prompt1": int(raw_map.loc["zeroshot_prompt1", "preamble_count"]),
+            "cjk_prompt3": int(raw_map.loc["zeroshot", "cjk_utterances"]),
+            "cjk_prompt1": int(raw_map.loc["zeroshot_prompt1", "cjk_utterances"]),
+        }
+    for name, _ in extra_items:
+        if name.startswith("exp2_beam") and name in raw_map.index:
+            diff_info = compare_beam_utterances(merged, "exp2", name)
+            diff_info["wer_raw_diff"] = float(raw_map.loc[name, "wer"] - raw_map.loc["exp2", "wer"])
+            diff_info["cer_raw_diff"] = float(raw_map.loc[name, "cer"] - raw_map.loc["exp2", "cer"])
+            diff_info["seconds_per_sample"] = timings.get(name, (None, None))[1]
+            summary["beam_comparisons"].append(diff_info)
+
+    comp_df.to_csv(RESULTS_DIR / "new_experiments_comparison.csv", index=False, encoding="utf-8-sig")
+    speaker_df.to_csv(RESULTS_DIR / "new_experiments_by_speaker.csv", index=False, encoding="utf-8-sig")
+    (RESULTS_DIR / "new_experiments_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"comparison": comp_df, "by_speaker": speaker_df, "summary": summary}
+
+
 def run_analysis(verbose=False):
     test = load_predictions()
     confusions, words, frequency = word_analysis(test)
@@ -332,9 +517,15 @@ def run_analysis(verbose=False):
     (RESULTS_DIR / "training_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf-8")
     tables["training_log"] = log
     tables["number_utterances"] = number_count
+    extra = run_extra_analysis(test)
+    if extra is not None:
+        tables["extra"] = extra
     if verbose:
         for name in ("metrics", "word_frequency"):
             print(f"\n== {name}\n{tables[name].to_string(index=False)}")
+        if extra is not None:
+            raw_extra = extra["comparison"][extra["comparison"]["variant"] == "raw"]
+            print("\n== new_experiments_comparison (raw)\n" + raw_extra[["experiment", "label", "wer", "cer", "preamble_count", "cjk_utterances", "seconds_per_sample"]].to_string(index=False))
     return tables
 
 

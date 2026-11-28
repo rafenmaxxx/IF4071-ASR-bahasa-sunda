@@ -1,9 +1,17 @@
 import os
+from pathlib import Path
 import pandas as pd
 import soundfile as sf
 import librosa
 
 from text_utils import normalize_sundanese_text
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+
+
+def resolve_path(path):
+    p = Path(str(path))
+    return p if p.is_absolute() else ROOT_DIR / p
 
 TOPIC_MAP = {
     'hobby': 'Daily_Activity',
@@ -63,15 +71,19 @@ def load_and_merge_k9(meta_path: str, annot_path: str) -> pd.DataFrame:
     return df
 
 def process_all(base_raw_dir: str, out_audio_dir: str, out_csv_path: str):
-    os.makedirs(out_audio_dir, exist_ok=True)
+    base_raw_path = resolve_path(base_raw_dir)
+    out_audio_path = resolve_path(out_audio_dir)
+    out_csv_resolved = resolve_path(out_csv_path)
+    os.makedirs(out_audio_path, exist_ok=True)
+    out_csv_resolved.parent.mkdir(parents=True, exist_ok=True)
 
     df_k2 = load_and_merge_k2(
-        os.path.join(base_raw_dir, 'kelompok_2', 'metadata', 'metadata.csv'),
-        os.path.join(base_raw_dir, 'kelompok_2', 'annotation', 'annotation.csv')
+        str(base_raw_path / 'kelompok_2' / 'metadata' / 'metadata.csv'),
+        str(base_raw_path / 'kelompok_2' / 'annotation' / 'annotation.csv'),
     )
     df_k9 = load_and_merge_k9(
-        os.path.join(base_raw_dir, 'kelompok_9', 'metadata', 'metadata.csv'),
-        os.path.join(base_raw_dir, 'kelompok_9', 'annotation', 'annotation.csv')
+        str(base_raw_path / 'kelompok_9' / 'metadata' / 'metadata.csv'),
+        str(base_raw_path / 'kelompok_9' / 'annotation' / 'annotation.csv'),
     )
 
     df = pd.concat([df_k2, df_k9], ignore_index=True)
@@ -83,30 +95,30 @@ def process_all(base_raw_dir: str, out_audio_dir: str, out_csv_path: str):
     df['Speaker'] = df['Prefix'] + '_' + df['Speaker_Original']
     df['clean_text'] = df['Transcription'].apply(normalize_sundanese_text)
 
+    # Saring sebelum menulis WAV agar tidak meninggalkan file audio yatim; pertahankan index asli untuk penamaan segmen
+    df = df[(df['clean_text'].str.len() > 0) & (df['Segment_Duration'] >= 0.3)].copy()
+
     # Pemotongan / standardisasi audio ke 16 kHz Mono WAV
     segment_paths = []
     for idx, row in df.iterrows():
         grp_folder = 'kelompok_2' if row['Prefix'] == 'K2' else 'kelompok_9'
-        src_wav = os.path.join(base_raw_dir, grp_folder, 'audio', row['Speaker_Original'], row['File'])
-        
+        src_wav = base_raw_path / grp_folder / 'audio' / row['Speaker_Original'] / row['File']
+
         base_name = os.path.splitext(row['File'])[0]
         seg_filename = f"{row['Prefix']}_{base_name}_seg{idx:04d}.wav"
-        dst_wav = os.path.join(out_audio_dir, seg_filename)
+        dst_wav = out_audio_path / seg_filename
 
-        if os.path.exists(src_wav):
-            y, sr = librosa.load(src_wav, sr=16000, mono=True)
+        if src_wav.exists():
+            y, sr = librosa.load(str(src_wav), sr=16000, mono=True)
             if not row['Is_Presegmented']:
                 start_sample = int(row['Start'] * 16000)
                 end_sample = int(row['End'] * 16000)
                 y = y[start_sample:end_sample]
-            sf.write(dst_wav, y, 16000, subtype='PCM_16')
-        
+            sf.write(str(dst_wav), y, 16000, subtype='PCM_16')
+
         segment_paths.append(os.path.join('dataset', 'audio_segments', seg_filename).replace('\\', '/'))
 
     df['Segment_Path'] = segment_paths
-
-    # Buang baris jika teks bersih kosong atau durasi < 0.3 detik
-    df = df[(df['clean_text'].str.len() > 0) & (df['Segment_Duration'] >= 0.3)].copy()
 
     final_cols = [
         'Source_Group', 'Segment_Path', 'File', 'Speaker', 'Gender', 'Language',
@@ -114,8 +126,8 @@ def process_all(base_raw_dir: str, out_audio_dir: str, out_csv_path: str):
         'Environment', 'Device', 'Quality', 'Transcription', 'clean_text',
         'Special_Event', 'Note'
     ]
-    df[final_cols].to_csv(out_csv_path, index=False)
-    print(f"Selesai! Total {len(df)} segmen tersimpan ke {out_csv_path}")
+    df[final_cols].to_csv(out_csv_resolved, index=False)
+    print(f"Selesai! Total {len(df)} segmen tersimpan ke {out_csv_resolved}")
 
 if __name__ == '__main__':
     process_all(

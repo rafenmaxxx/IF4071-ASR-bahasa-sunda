@@ -200,6 +200,13 @@ def build_deck(project):
     add_table(slide, project.training_rows(), 1.2, 5.2, [1.4, 1.2, 1.0, 1.9, 3.0, 2.4], 0.42, 14)
     add_text(slide, "Loss validasi naik setelah epoch terpilih (overfitting).", 1.2, 6.55, 10.9, 0.4, 15, BLUE)
 
+    if project.has_extra_experiments():
+        slide = deck.slide("Eksperimen Tambahan: Kontrol Prompt & Beam Search")
+        add_table(slide, project.extra_comparison_rows(), 0.5, 1.2, [2.8, 1.25, 1.25, 1.65, 1.3, 0.95, 1.5, 1.6], 0.42, 12)
+        findings = project.extra_findings()
+        if findings:
+            add_bullets(slide, findings, y=4.35, height=2.5, size=15, space=6)
+
     slide = deck.slide("Contoh Audio dan Transkripsi")
     examples = project.examples()
     chosen = examples.drop_duplicates(["category", "experiment"])

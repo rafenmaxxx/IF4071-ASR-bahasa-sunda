@@ -8,7 +8,7 @@ import torch
 import peft
 import transformers
 from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
-from transformers import Trainer, TrainingArguments
+from transformers import Trainer, TrainingArguments, set_seed
 
 from asr_utils import (
     DEFAULT_MODEL,
@@ -91,9 +91,13 @@ class AudioTextCollator:
             padding=True,
         )
         labels = batch["input_ids"].clone()
+        padding_side = getattr(getattr(self.processor, "tokenizer", None), "padding_side", "right")
+        seq_len = batch["input_ids"].shape[1]
+        total_lengths = batch["attention_mask"].sum(dim=1).tolist()
         prefix_lengths = prefix_batch["attention_mask"].sum(dim=1).tolist()
-        for index, prefix_length in enumerate(prefix_lengths):
-            labels[index, :int(prefix_length)] = -100
+        for index, (total_length, prefix_length) in enumerate(zip(total_lengths, prefix_lengths)):
+            left_pad = seq_len - int(total_length) if padding_side == "left" else 0
+            labels[index, : left_pad + int(prefix_length)] = -100
         labels[batch["attention_mask"] == 0] = -100
         batch["labels"] = labels
         return dict(batch)
@@ -116,6 +120,7 @@ def parse_args():
     parser.add_argument("--gradient-accumulation-steps", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=192)
     parser.add_argument("--normalize-audio", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
 
@@ -135,12 +140,19 @@ def save_experiment_config(name, configuration):
     write_json("model/config.json", existing)
 
 
-def predict_test(processor, model, test, prompt, output_path, max_new_tokens):
+def predict_test(processor, model, test, prompt, output_path, max_new_tokens, normalize_audio=False):
     rows = []
     for row in test.itertuples(index=False):
         record = row._asdict()
         record["prediction"] = normalize_prediction(
-            transcribe(processor, model, row.Segment_Path, prompt, max_new_tokens)
+            transcribe(
+                processor,
+                model,
+                row.Segment_Path,
+                prompt,
+                max_new_tokens=max_new_tokens,
+                normalize_audio=normalize_audio,
+            )
         )
         rows.append(record)
     path = resolve_path(output_path)
@@ -226,6 +238,7 @@ def train_experiment(name, args, train_frame, validation_frame, test_frame):
         args.prompt,
         f"results/{name}_predictions.csv",
         args.max_new_tokens,
+        normalize_audio=args.normalize_audio,
     )
     save_experiment_config(name, {
         "base_model": args.model,
@@ -248,6 +261,7 @@ def train_experiment(name, args, train_frame, validation_frame, test_frame):
 
 def main():
     args = parse_args()
+    set_seed(args.seed)
     train_frame = take_limit(read_split(args.train), args.max_train_samples)
     validation_frame = take_limit(read_split(args.validation), args.max_validation_samples)
     test_frame = take_limit(read_split(args.test), args.max_test_samples)
