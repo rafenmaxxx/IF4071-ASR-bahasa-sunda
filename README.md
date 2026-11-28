@@ -110,7 +110,7 @@ Setelah eksperimen dan evaluasi selesai, buat PDF laporan.
 python src/build_report.py
 ```
 
-Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi identitas, buat `report/anggota.csv` dengan kolom `Nama`, `NIM`, dan `Tugas` dan tulis nama kelompok di `report/kelompok.txt`. Berkas yang sama dipakai oleh salindia. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Isi review setelah evaluasi terakhir karena `python src/evaluate.py` menulis ulang berkas sampel tersebut.
+Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi identitas, buat `report/anggota.csv` dengan kolom `Nama`, `NIM`, dan `Tugas`. Beberapa tugas dalam satu kolom dipisahkan dengan tanda `|`. Lalu tulis nama kelompok di `report/kelompok.txt`. Berkas yang sama dipakai oleh salindia. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Isi review setelah evaluasi terakhir karena `python src/evaluate.py` menulis ulang berkas sampel tersebut.
 
 Buat salindia dari hasil yang tersedia dengan perintah berikut.
 

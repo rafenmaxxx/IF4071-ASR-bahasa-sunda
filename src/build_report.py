@@ -600,7 +600,15 @@ def closing(project, report):
     cell = ParagraphStyle("task", fontName="Body", fontSize=12, leading=LEADING, alignment=TA_LEFT)
     strong = ParagraphStyle("task_bold", parent=cell, fontName="Body-Bold", alignment=TA_CENTER)
     rows = [[Paragraph(text, strong) for text in ("NIM", "Nama", "Deskripsi Tugas")]]
-    rows += [[Paragraph(escape(m["nim"]), strong), Paragraph(escape(m["name"]), strong), Paragraph(escape(m["task"]), cell)]
+    item = ParagraphStyle("task_item", parent=cell, leftIndent=12, bulletIndent=0, bulletFontName="Body", bulletFontSize=12)
+
+    def task_list(text):
+        parts = [part.strip() for part in text.split("|") if part.strip()]
+        if len(parts) < 2:
+            return Paragraph(rich(text), cell)
+        return [Paragraph(rich(part), item, bulletText="•") for part in parts]
+
+    rows += [[Paragraph(escape(m["nim"]), strong), Paragraph(escape(m["name"]), strong), task_list(m["task"])]
              for m in members()]
     tasks = Table(rows, colWidths=[72, 80, 288], hAlign="LEFT", spaceBefore=12)
     tasks.setStyle(TableStyle(table_commands() + [
