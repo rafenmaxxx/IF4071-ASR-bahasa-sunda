@@ -1,0 +1,15 @@
+{
+  "eval_loss": 1.1846685409545898,
+  "eval_runtime": 108.4081,
+  "eval_samples_per_second": 3.302,
+  "eval_steps_per_second": 3.302,
+  "epoch": 3.0,
+  "train_loss": 5.3835000736579985,
+  "learning_rate": 0.0001,
+  "epochs": 3,
+  "quantization": "4bit",
+  "base_model": "Qwen/Qwen2-Audio-7B-Instruct",
+  "torch_version": "2.14.1+cu130",
+  "transformers_version": "5.22.1",
+  "peft_version": "0.21.2"
+}

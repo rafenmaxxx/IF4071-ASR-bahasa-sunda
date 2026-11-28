@@ -1,0 +1,10 @@
+{
+  "experiment": "zeroshot",
+  "model": "Qwen/Qwen2-Audio-7B-Instruct",
+  "quantization": "4bit",
+  "sample_count": 733,
+  "validation_prompt_wer": 1.1596153846153847,
+  "wer": 1.130795847750865,
+  "cer": 0.6890717526724602,
+  "prediction_file": "results/zeroshot_predictions.csv"
+}

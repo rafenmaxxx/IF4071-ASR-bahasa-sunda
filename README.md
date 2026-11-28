@@ -21,6 +21,14 @@ pip install -r requirements.txt
 
 Untuk Linux atau macOS, aktifkan environment dengan `source .venv/bin/activate`.
 
+## Artefak Eksternal (Google Drive)
+
+Seluruh artefak hasil eksperimen (arsip audio `audio_segments.zip`, adapter LoRA `exp1` & `exp2`, hasil evaluasi, dan draf laporan) tersedia pada folder Google Drive berikut:
+
+- **Google Drive Artifacts:** https://drive.google.com/drive/folders/1fh-76TB5fVQcxt6ZsWV9Tyv_SYSOg1en?usp=drive_link
+
+Untuk memakai adapter LoRA secara lokal, unduh folder `artifacts/model/lora_weights/` ke `model/lora_weights/` dan ekstrak `audio_segments.zip` ke `dataset/`.
+
 ## Menyiapkan data
 
 Letakkan korpus sumber di `dataset/audio_raw/kelompok_2/` dan `dataset/audio_raw/kelompok_9/` dengan folder `audio`, `annotation`, dan `metadata` seperti dijelaskan dalam dokumentasi korpus.

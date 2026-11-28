@@ -1,0 +1,26 @@
+{
+  "test_samples": 733,
+  "best_finetuned_model_by_wer": "exp2",
+  "comparisons": [
+    {
+      "experiment": "exp2",
+      "samples": 733,
+      "wer": 0.35409457900807384,
+      "cer": 0.09886180112281781
+    },
+    {
+      "experiment": "exp1",
+      "samples": 733,
+      "wer": 0.3776239907727797,
+      "cer": 0.09990002307159886
+    },
+    {
+      "experiment": "zeroshot",
+      "samples": 733,
+      "wer": 1.130795847750865,
+      "cer": 0.6890717526724602
+    }
+  ],
+  "grouped_analysis_rows": 27,
+  "error_sample_count": 15
+}

@@ -2,6 +2,7 @@
   "base_model": "Qwen/Qwen2-Audio-7B-Instruct",
   "experiments": {
     "exp1": {
+      "base_model": "Qwen/Qwen2-Audio-7B-Instruct",
       "adapter_path": "model/lora_weights/exp1",
       "quantization": "4bit",
       "learning_rate": 0.0001,
@@ -19,6 +20,7 @@
       "audio_peak_normalization": false
     },
     "exp2": {
+      "base_model": "Qwen/Qwen2-Audio-7B-Instruct",
       "adapter_path": "model/lora_weights/exp2",
       "quantization": "4bit",
       "learning_rate": 0.0002,

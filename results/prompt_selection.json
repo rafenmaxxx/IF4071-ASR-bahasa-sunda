@@ -1,0 +1,25 @@
+{
+  "validation_samples": 60,
+  "candidates": [
+    {
+      "prompt_number": 1,
+      "wer": 1.2346153846153847,
+      "prompt": "Transcribe the audio verbatim in Sundanese. Preserve fillers, repetitions, and code-switching. Do not translate, summarize, or add words. Return only the transcription."
+    },
+    {
+      "prompt_number": 2,
+      "wer": 1.351923076923077,
+      "prompt": "Write exactly what is spoken in this audio using Sundanese orthography. Keep the original language, fillers, repetitions, and mixed-language words. Do not translate or explain."
+    },
+    {
+      "prompt_number": 3,
+      "wer": 1.1596153846153847,
+      "prompt": "Recognize the spoken Sundanese words in this audio and return a verbatim transcription only. Do not convert Sundanese into Indonesian. Preserve disfluencies and code-switching."
+    }
+  ],
+  "selected": {
+    "prompt_number": 3,
+    "wer": 1.1596153846153847,
+    "prompt": "Recognize the spoken Sundanese words in this audio and return a verbatim transcription only. Do not convert Sundanese into Indonesian. Preserve disfluencies and code-switching."
+  }
+}

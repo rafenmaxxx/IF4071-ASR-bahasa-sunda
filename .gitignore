@@ -3,9 +3,11 @@ dataset/audio_segments/
 *.wav
 
 model/checkpoints/
+model/lora_weights/
 *.bin
 *.safetensors
-!model/lora_weights/*.safetensors
+*.zip
+drive-download-*/
 
 __pycache__/
 *.pyc
