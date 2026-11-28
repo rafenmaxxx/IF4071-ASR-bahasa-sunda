@@ -1,9 +1,9 @@
 import os
-import re
-import unicodedata
 import pandas as pd
 import soundfile as sf
 import librosa
+
+from text_utils import normalize_sundanese_text
 
 TOPIC_MAP = {
     'hobby': 'Daily_Activity',
@@ -16,24 +16,6 @@ TOPIC_MAP = {
     'keresahan': 'Concern',
     'budaya': 'Culture'
 }
-
-def normalize_sundanese_text(text: str) -> str:
-    if pd.isna(text):
-        return ""
-    text = str(text).lower().strip()
-    # Hapus tag bracket jika ada (misal [laughter], [noise])
-    text = re.sub(r'\[.*?\]', ' ', text)
-    # Hapus tanda kurung biasa tapi pertahankan kata di dalamnya (misal (bnh) -> bnh)
-    text = re.sub(r'[()]', ' ', text)
-    # Normalisasi karakter beraksen (é, è, ê -> e) agar ortografi K2 & K9 seragam
-    text = unicodedata.normalize('NFD', text)
-    text = ''.join(ch for ch in text if unicodedata.category(ch) != 'Mn')
-    # Hapus tanda baca kecuali tanda hubung kata ulang (misal isuk-isuk)
-    text = re.sub(r'[^\w\s-]', ' ', text)
-    text = re.sub(r'(?<!\w)-|-(?!\w)', ' ', text)
-    # Rapikan spasi berlebih
-    text = re.sub(r'\s+', ' ', text).strip()
-    return text
 
 def load_and_merge_k2(meta_path: str, annot_path: str) -> pd.DataFrame:
     meta = pd.read_csv(meta_path)

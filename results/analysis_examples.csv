@@ -1,0 +1,19 @@
+﻿category,Segment_Path,Speaker,Quality,reference,experiment,prediction,wer,cer
+terbaik,dataset/audio_segments/K9_S07_T02_156_seg2766.wav,K9_S07,Good,eta teh wujud kanyaah anu gede pisan ti kolot abdi ka abdi kitu,zeroshot,"Etatet wujud kaya ah anu gede, bisnis toko abdi ke abdi gitu.",0.7692307692307693,0.2698412698412698
+terbaik,dataset/audio_segments/K9_S07_T02_156_seg2766.wav,K9_S07,Good,eta teh wujud kanyaah anu gede pisan ti kolot abdi ka abdi kitu,exp1,eta teh wujud kanya anu gede pisan ti kolot abdi ka abdi kitu,0.07692307692307693,0.031746031746031744
+terbaik,dataset/audio_segments/K9_S07_T02_156_seg2766.wav,K9_S07,Good,eta teh wujud kanyaah anu gede pisan ti kolot abdi ka abdi kitu,exp2,eta teh wujud kanyaah anu gede pisan ti kolot abdi ka abdi kitu,0.0,0.0
+terbaik,dataset/audio_segments/K2_S09_T02_001_seg1144.wav,K2_S09,Good,masakan di imah mah rasana beda ti masakan di luar,zeroshot,The transcription of the spoken Sundanese words is: 'masakan di imah mah rasana beda ti masakan diluar.',1.1,1.12
+terbaik,dataset/audio_segments/K2_S09_T02_001_seg1144.wav,K2_S09,Good,masakan di imah mah rasana beda ti masakan di luar,exp1,masakan di imah mah rasana beda ti masakan di luar,0.0,0.0
+terbaik,dataset/audio_segments/K2_S09_T02_001_seg1144.wav,K2_S09,Good,masakan di imah mah rasana beda ti masakan di luar,exp2,masakan di imah mah rasana beda ti masakan di luar,0.0,0.0
+median,dataset/audio_segments/K9_S07_T01_024_seg2634.wav,K9_S07,Good,saatos eta abdi ibak ngabereskeun tas,zeroshot,satu-satu etta abdi ibu neberes kentas,0.8333333333333334,0.3783783783783784
+median,dataset/audio_segments/K9_S07_T01_024_seg2634.wav,K9_S07,Good,saatos eta abdi ibak ngabereskeun tas,exp1,saatos eta abdi ibab ngaberes kentas,0.5,0.10810810810810811
+median,dataset/audio_segments/K9_S07_T01_024_seg2634.wav,K9_S07,Good,saatos eta abdi ibak ngabereskeun tas,exp2,saatos eta abdi ibab ngabeuriskeun tas,0.3333333333333333,0.08108108108108109
+median,dataset/audio_segments/K9_S07_T01_025_seg2635.wav,K9_S07,Good,sareng meriksa deui jadwal dinten eta,zeroshot,Sarung marcksadu ija dhuwur eta.,1.0,0.4864864864864865
+median,dataset/audio_segments/K9_S07_T01_025_seg2635.wav,K9_S07,Good,sareng meriksa deui jadwal dinten eta,exp1,sareng marag saeut ija dua dinteun eta,0.8333333333333334,0.32432432432432434
+median,dataset/audio_segments/K9_S07_T01_025_seg2635.wav,K9_S07,Good,sareng meriksa deui jadwal dinten eta,exp2,sareng mariksa deui jadual dinten eta,0.3333333333333333,0.05405405405405406
+terburuk,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,zeroshot,numpak kudatimimi taun 2025.,1.0,0.26666666666666666
+terburuk,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,exp1,nompak kuda ti mimiti taun 2025,0.8,0.2
+terburuk,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,exp2,numpakuda ti mimiti taun dua ribu dua lima,1.4,0.6666666666666666
+terburuk,dataset/audio_segments/K9_S07_T02_121_seg2731.wav,K9_S07,Acceptable,seuri kitunya nempo kabungah abdi,zeroshot,siri kita nyampe kampung abdi,0.8,0.36363636363636365
+terburuk,dataset/audio_segments/K9_S07_T02_121_seg2731.wav,K9_S07,Acceptable,seuri kitunya nempo kabungah abdi,exp1,suri kitu nya nepo ka bungah abdi,1.2,0.12121212121212122
+terburuk,dataset/audio_segments/K9_S07_T02_121_seg2731.wav,K9_S07,Acceptable,seuri kitunya nempo kabungah abdi,exp2,suri kitu nya nepo ka bungah abdi,1.2,0.12121212121212122

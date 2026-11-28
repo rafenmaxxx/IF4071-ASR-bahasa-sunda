@@ -1,0 +1,67 @@
+{
+  "environment": {
+    "gpu": "NVIDIA L4",
+    "vram_gb": 22.0,
+    "versions": {
+      "torch": "2.14.1+cu130",
+      "transformers": "5.22.1",
+      "peft": "0.21.2",
+      "accelerate": "1.15.0",
+      "bitsandbytes": "0.50.2",
+      "jiwer": "4.0.0"
+    }
+  },
+  "experiments": {
+    "exp1": {
+      "source": "notebook_output",
+      "train_runtime_seconds": 7050.0,
+      "trainable_parameters": 20709376,
+      "best_epoch": 2,
+      "epochs": [
+        {
+          "epoch": 1,
+          "train_loss_logged": 8.617,
+          "eval_loss": 1.305
+        },
+        {
+          "epoch": 2,
+          "train_loss_logged": 4.582,
+          "eval_loss": 1.185
+        },
+        {
+          "epoch": 3,
+          "train_loss_logged": 2.951,
+          "eval_loss": 1.199
+        }
+      ]
+    },
+    "exp2": {
+      "source": "notebook_output",
+      "train_runtime_seconds": 9452.0,
+      "trainable_parameters": 20709376,
+      "best_epoch": 2,
+      "epochs": [
+        {
+          "epoch": 1,
+          "train_loss_logged": 7.841,
+          "eval_loss": 1.238
+        },
+        {
+          "epoch": 2,
+          "train_loss_logged": 3.547,
+          "eval_loss": 1.115
+        },
+        {
+          "epoch": 3,
+          "train_loss_logged": 1.589,
+          "eval_loss": 1.173
+        },
+        {
+          "epoch": 4,
+          "train_loss_logged": 0.5772,
+          "eval_loss": 1.283
+        }
+      ]
+    }
+  }
+}

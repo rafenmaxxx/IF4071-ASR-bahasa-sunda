@@ -1,0 +1,13 @@
+﻿category,Segment_Path,Speaker,Quality,reference,experiment,prediction,wer,cer
+angka,dataset/audio_segments/K2_S09_T03_002_seg1204.wav,K2_S09,Good,hawa bandung mindeng tiis jadi leumpang teh nyaman,zeroshot,"Aha, Bandung, Indonesia, Jalan Tengah, No. 20, Teuku Umar, Bandung, West Java, Indonesia",1.625,1.24
+angka,dataset/audio_segments/K2_S09_T03_002_seg1204.wav,K2_S09,Good,hawa bandung mindeng tiis jadi leumpang teh nyaman,exp1,awa bandung mindeng tis jadi lumpang teh nyaman,0.375,0.06
+angka,dataset/audio_segments/K2_S09_T03_002_seg1204.wav,K2_S09,Good,hawa bandung mindeng tiis jadi leumpang teh nyaman,exp2,awa bandung mindeng tis jadi lumpang teh nyaman,0.375,0.06
+angka,dataset/audio_segments/K2_S10_T01_001_seg1249.wav,K2_S10,Good,nyata di tahun 2020 opat,zeroshot,'nyanyi etah di tahun 2020 opat' is the transcribed spoken Sundanese text.,1.8,2.0833333333333335
+angka,dataset/audio_segments/K2_S10_T01_001_seg1249.wav,K2_S10,Good,nyata di tahun 2020 opat,exp1,nyaeta di taun 2020 opat,0.4,0.08333333333333333
+angka,dataset/audio_segments/K2_S10_T01_001_seg1249.wav,K2_S10,Good,nyata di tahun 2020 opat,exp2,nyaeta di taun dua rebu dua puluh opat,1.2,0.8333333333333334
+angka,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,zeroshot,numpak kudatimimi taun 2025.,1.0,0.26666666666666666
+angka,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,exp1,nompak kuda ti mimiti taun 2025,0.8,0.2
+angka,dataset/audio_segments/K2_S10_T01_003_seg1277.wav,K2_S10,Good,numpaku dati mimiti tahun 2025,exp2,numpakuda ti mimiti taun dua ribu dua lima,1.4,0.6666666666666666
+angka,dataset/audio_segments/K2_S10_T03_001_seg1352.wav,K2_S10,Good,bulan februari tahun 2020 genap,zeroshot,bulan februari tahun 2020,0.2,0.1935483870967742
+angka,dataset/audio_segments/K2_S10_T03_001_seg1352.wav,K2_S10,Good,bulan februari tahun 2020 genap,exp1,bulan februari taun 2020 genap,0.2,0.03225806451612903
+angka,dataset/audio_segments/K2_S10_T03_001_seg1352.wav,K2_S10,Good,bulan februari tahun 2020 genap,exp2,bulan februari taun 2020,0.4,0.22580645161290322

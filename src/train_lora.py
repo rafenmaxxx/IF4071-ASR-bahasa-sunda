@@ -202,6 +202,12 @@ def train_experiment(name, args, train_frame, validation_frame, test_frame):
     processor.save_pretrained(str(output_dir))
     metrics = trainer.evaluate()
     metrics["train_loss"] = float(train_output.training_loss)
+    metrics["train_runtime"] = train_output.metrics.get("train_runtime")
+    metrics["log_history"] = trainer.state.log_history
+    metrics["trainable_parameters"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    metrics["gpu"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    metrics["batch_size"] = args.batch_size
+    metrics["gradient_accumulation_steps"] = args.gradient_accumulation_steps
     metrics["learning_rate"] = settings["learning_rate"]
     metrics["epochs"] = settings["num_train_epochs"]
     metrics["quantization"] = args.quantization

@@ -4,7 +4,7 @@ Repositori ini memuat pipeline Tugas Besar Fase 2 IF4071 Pemrosesan Ucapan. Sist
 
 ## Dataset
 
-Korpus menggabungkan data Kelompok 2 dan Kelompok 9. Berkas split yang disediakan menerapkan pemisahan speaker-independent: 14 penutur untuk training, 2 untuk validation, dan 4 untuk testing. Delapan segmen dengan durasi lebih dari 30 detik dikeluarkan dari split. Jumlah akhir mengikuti manifest yang tersedia di `dataset/splits/`.
+Korpus menggabungkan data Kelompok 2 dan Kelompok 9. Berkas split yang disediakan menerapkan pemisahan speaker-independent: 14 penutur untuk training, 2 untuk validation, dan 4 untuk testing. Split saat ini berisi 3.279 segmen (2.188 training, 358 validation, 733 testing). Segmen lebih dari 30 detik akan disaring, tetapi pada data ini tidak ada (terpanjang 29,0 detik).
 
 Audio yang dipakai pipeline berada di `dataset/audio_segments/`. Jika audio sumber belum ada, ikuti struktur dan langkah preprocessing pada `dataset/CORPUS_PHASE_1.md` dan bagian persiapan data di bawah.
 
@@ -92,6 +92,16 @@ python src/evaluate.py
 
 Keluaran: `results/experiment_comparison.csv`, `results/error_analysis_samples.csv`, `results/error_analysis_summary.csv`, dan `results/evaluation_summary.json`. Sampel terbaik, moderat, dan terburuk disiapkan untuk ditinjau manual. Isi kolom `review_category` dan `review_notes` pada berkas sampel untuk analisis bias terjemahan atau code-switching, variasi penutur dan dialek, derau, kata langka, dan disfluensi.
 
+## Analisis tambahan
+
+Analisis berikut hanya membaca berkas prediksi yang sudah ada, sehingga tidak memerlukan GPU. Metrik resmi tidak diubah.
+
+```powershell
+python src/analyze_errors.py
+```
+
+Keluaran: `results/analysis_*.csv` (metrik setelah normalisasi, rincian per kelompok, kesalahan kata, kata langka, contoh) dan `results/training_log.json` (loss per epoch dan informasi perangkat).
+
 ## Laporan
 
 Setelah eksperimen dan evaluasi selesai, buat PDF 12 bab:
@@ -100,15 +110,15 @@ Setelah eksperimen dan evaluasi selesai, buat PDF 12 bab:
 python src/build_report.py
 ```
 
-Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Lengkapi nama dan NIM anggota kelompok, review manual, dan tautan repositori sebelum dikumpulkan. Hasil metrik tidak dibuat otomatis sebelum prediksi eksperimen tersedia.
+Hasilnya adalah `report/Laporan_Fase2_QwenAudio.pdf`. Pembuat laporan menjalankan analisis tambahan secara otomatis. Untuk mengisi nama anggota, buat `report/anggota.csv` dengan kolom `Nama,NIM`. Jika kolom `review_category` dan `review_notes` pada `results/error_analysis_samples.csv` diisi, hasil review manual ikut dicantumkan. Catatan: `python src/evaluate.py` menulis ulang berkas sampel tersebut, jadi isi review setelah evaluasi terakhir.
 
-Buat draf salindia dari hasil yang tersedia dengan:
+Buat salindia dari hasil yang tersedia dengan:
 
 ```powershell
 python src/build_presentation.py
 ```
 
-Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`. Lengkapi identitas kelompok dan interpretasi sebelum presentasi.
+Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`. Periksa tata letak dan identitas kelompok sebelum presentasi.
 
 ## Struktur kode
 
@@ -120,5 +130,8 @@ Hasilnya adalah `report/Presentasi_Fase2_QwenAudio.pptx`. Lengkapi identitas kel
 - `src/inference.py`: demo transkripsi satu audio.
 - `src/evaluate.py`: WER/CER, perbandingan, dan tabel error analysis.
 - `src/package_dataset.py`: pengemasan dataset untuk lingkungan GPU.
+- `src/analyze_errors.py`: analisis kesalahan tambahan dari prediksi yang ada.
+- `src/report_data.py` dan `src/charts.py`: data, teks bersama, dan grafik untuk laporan serta salindia.
+- `src/text_utils.py`: normalisasi teks.
 - `src/build_report.py`: pembuatan laporan PDF.
 - `src/build_presentation.py`: pembuatan salindia presentasi.
