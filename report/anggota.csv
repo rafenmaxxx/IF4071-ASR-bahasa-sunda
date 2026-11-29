@@ -1,0 +1,6 @@
+Nama,NIM,Tugas
+William Andrian Dharma T,13523006,"Menyiapkan dan menggabungkan korpus Fase 1|Menjalankan *baseline* dan pemilihan instruksi|Menghitung dan membandingkan WER serta CER"
+Rafen Max Alessandro,13523031,"Melakukan *preprocessing* audio dan teks|Melatih model *fine-tuning* pada Exp 1|Menganalisis kesalahan pengenalan"
+Karol Yangqian Poetracahya,13523093,"Mengintegrasikan program dan menyusun README|Menyiapkan inferensi dan demonstrasi sistem|Menyusun laporan bagian hasil, analisis, dan kesimpulan"
+Steven Owen Liauw,13523103,"Membagi data berdasarkan penutur beserta dokumentasinya|Melatih model *fine-tuning* pada Exp 2|Menyusun laporan bagian korpus, teknik, dan arsitektur"
+Leonard Arif Sutiono,18223120,"Mempelajari referensi dan mengoordinasikan pengerjaan|Menyusun *notebook* Colab dan mengelola model hasil pelatihan|Menyusun materi presentasi"
