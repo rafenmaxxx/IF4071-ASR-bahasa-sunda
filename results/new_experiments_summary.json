@@ -1,0 +1,95 @@
+{
+  "experiments": [
+    "zeroshot",
+    "zeroshot_prompt1",
+    "exp1",
+    "exp2",
+    "exp2_beam5"
+  ],
+  "deltas": {
+    "zeroshot_prompt1_vs_prompt3": {
+      "wer_raw_diff": 0.09158016147635517,
+      "cer_raw_diff": 0.09094055218026609,
+      "wer_clean_diff": 0.19884659746251454,
+      "preamble_prompt3": 100,
+      "preamble_prompt1": 44,
+      "cjk_prompt3": 18,
+      "cjk_prompt1": 7
+    }
+  },
+  "beam_comparisons": [
+    {
+      "base": "exp2",
+      "beam": "exp2_beam5",
+      "improved_utterances": 136,
+      "worsened_utterances": 40,
+      "unchanged_wer_utterances": 557,
+      "text_changed_utterances": 254,
+      "examples": [
+        {
+          "Segment_Path": "dataset/audio_segments/K2_S09_T03_004_seg1234.wav",
+          "Speaker": "K2_S09",
+          "reference": "perjalananna sorangan",
+          "greedy": "perjalanan na sorangan",
+          "beam": "perjalananna sorangan",
+          "greedy_wer": 1.0,
+          "beam_wer": 0.0,
+          "delta_wer": -1.0
+        },
+        {
+          "Segment_Path": "dataset/audio_segments/K9_S08_T02_118_seg2952.wav",
+          "Speaker": "K9_S08",
+          "reference": "kumargi caket jadi",
+          "greedy": "ku meur ge caket jadi",
+          "beam": "kumargi caket jadi",
+          "greedy_wer": 1.0,
+          "beam_wer": 0.0,
+          "delta_wer": -1.0
+        },
+        {
+          "Segment_Path": "dataset/audio_segments/K2_S10_T01_003_seg1277.wav",
+          "Speaker": "K2_S10",
+          "reference": "numpaku dati mimiti tahun 2025",
+          "greedy": "numpakuda ti mimiti taun dua ribu dua lima",
+          "beam": "numpakuda ti mimiti taun 2025",
+          "greedy_wer": 1.4,
+          "beam_wer": 0.6,
+          "delta_wer": -0.8
+        },
+        {
+          "Segment_Path": "dataset/audio_segments/K2_S09_T01_004_seg1127.wav",
+          "Speaker": "K2_S09",
+          "reference": "tukeur pangaweruh",
+          "greedy": "tukar pangaweruh",
+          "beam": "teu keur pangaweruh",
+          "greedy_wer": 0.5,
+          "beam_wer": 1.0,
+          "delta_wer": 0.5
+        },
+        {
+          "Segment_Path": "dataset/audio_segments/K9_S08_T02_066_seg2900.wav",
+          "Speaker": "K9_S08",
+          "reference": "abdi diajak",
+          "greedy": "abdi diajak",
+          "beam": "abdi diazak",
+          "greedy_wer": 0.0,
+          "beam_wer": 0.5,
+          "delta_wer": 0.5
+        },
+        {
+          "Segment_Path": "dataset/audio_segments/K2_S10_T02_002_seg1312.wav",
+          "Speaker": "K2_S10",
+          "reference": "anu jenisna macem-macem",
+          "greedy": "anu jenisna macem-macem",
+          "beam": "anu jenisna macem macem",
+          "greedy_wer": 0.0,
+          "beam_wer": 0.6667,
+          "delta_wer": 0.6667
+        }
+      ],
+      "wer_raw_diff": -0.03713956170703575,
+      "cer_raw_diff": -0.01434284395908636,
+      "seconds_per_sample": 2.1847
+    }
+  ]
+}

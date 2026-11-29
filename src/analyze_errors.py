@@ -274,7 +274,9 @@ def training_log():
     """
     outputs = notebook_outputs()
     everything = "\n".join(outputs)
-    log = {"environment": {}, "experiments": {}}
+    log_path = RESULTS_DIR / "training_log.json"
+    existing_log = json.loads(log_path.read_text(encoding="utf-8")) if log_path.is_file() else {}
+    log = {"environment": existing_log.get("environment", {}), "experiments": {}}
     gpu = re.search(r"Detected GPU: (.+?) \(([\d.]+) GB VRAM\)", everything)
     if gpu:
         log["environment"].update(gpu=gpu.group(1), vram_gb=float(gpu.group(2)))
@@ -307,7 +309,11 @@ def training_log():
                 record["eval_loss"] = float(entry["eval_loss"])
         losses = [record["eval_loss"] for record in epochs.values() if "eval_loss" in record]
         if not losses or abs(min(losses) - float(metrics["eval_loss"])) > 1e-3:
-            print(f"Training log for {name} unavailable or inconsistent with {path.name}; skipped.")
+            cached = existing_log.get("experiments", {}).get(name)
+            if cached:
+                log["experiments"][name] = cached
+            else:
+                print(f"Training log for {name} unavailable or inconsistent with {path.name}; skipped.")
             continue
         trainable = metrics.get("trainable_parameters")
         if trainable is None:

@@ -1,0 +1,18 @@
+{
+  "experiment": "zeroshot_prompt1",
+  "model": "Qwen/Qwen2-Audio-7B-Instruct",
+  "quantization": "4bit",
+  "prompt_number": 1,
+  "prompt": "Transcribe the audio verbatim in Sundanese. Preserve fillers, repetitions, and code-switching. Do not translate, summarize, or add words. Return only the transcription.",
+  "num_beams": 1,
+  "length_penalty": null,
+  "no_repeat_ngram_size": 0,
+  "normalize_audio": false,
+  "sample_count": 733,
+  "validation_prompt_wer": null,
+  "wer": 1.2216839677047289,
+  "cer": 0.7800123048527263,
+  "total_seconds": 906.487,
+  "seconds_per_sample": 1.2367,
+  "prediction_file": "results/zeroshot_prompt1_predictions.csv"
+}
