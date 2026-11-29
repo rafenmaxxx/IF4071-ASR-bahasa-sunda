@@ -1,13 +1,23 @@
 import os
+from pathlib import Path
 import pandas as pd
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
 
 # Alokasi penutur seimbang antar-kelompok (K2 & K9) dan gender (M & F)
 VAL_SPEAKERS = ['K2_S03', 'K9_S06']                         # 2 penutur (1M, 1F) ~11% segmen
 TEST_SPEAKERS = ['K2_S09', 'K2_S10', 'K9_S07', 'K9_S08']   # 4 penutur (2M, 2F) ~23% segmen
 
+
+def resolve_path(path):
+    p = Path(str(path))
+    return p if p.is_absolute() else ROOT_DIR / p
+
+
 def create_speaker_independent_splits(input_csv: str, out_dir: str):
-    os.makedirs(out_dir, exist_ok=True)
-    df = pd.read_csv(input_csv)
+    out_path = resolve_path(out_dir)
+    os.makedirs(out_path, exist_ok=True)
+    df = pd.read_csv(resolve_path(input_csv))
 
     # Saring segmen lebih dari 30 detik sesuai batas encoder Qwen-Audio
     df_filtered = df[df['Segment_Duration'] <= 30.0].copy()
@@ -26,9 +36,9 @@ def create_speaker_independent_splits(input_csv: str, out_dir: str):
     assert len(val_spk & test_spk) == 0, "LEAKAGE: Penutur val muncul di test!"
     assert len(train_spk & val_spk) == 0, "LEAKAGE: Penutur train muncul di val!"
 
-    train_df.to_csv(os.path.join(out_dir, 'train.csv'), index=False)
-    val_df.to_csv(os.path.join(out_dir, 'val.csv'), index=False)
-    test_df.to_csv(os.path.join(out_dir, 'test.csv'), index=False)
+    train_df.to_csv(out_path / 'train.csv', index=False)
+    val_df.to_csv(out_path / 'val.csv', index=False)
+    test_df.to_csv(out_path / 'test.csv', index=False)
 
     # Buat dokumentasi pembagian data
     summary_lines = [
@@ -46,11 +56,11 @@ def create_speaker_independent_splits(input_csv: str, out_dir: str):
             f"| **{name}** | {len(spks)} | `{', '.join(spks)}` | {len(subset)} | {dur_min:.2f} |"
         )
 
-    summary_path = os.path.join(out_dir, 'split_summary.md')
+    summary_path = out_path / 'split_summary.md'
     with open(summary_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(summary_lines))
 
-    print(f"Split berhasil! Tersimpan di {out_dir}/")
+    print(f"Split berhasil! Tersimpan di {out_path}/")
     print(f"Train: {len(train_df)} | Val: {len(val_df)} | Test: {len(test_df)}")
 
 if __name__ == '__main__':

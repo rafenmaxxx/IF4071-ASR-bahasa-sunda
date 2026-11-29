@@ -60,6 +60,22 @@ Gunakan `--quantization fp16` atau `--quantization bf16` jika konfigurasi GPU me
 
 Keluarannya `results/zeroshot_predictions.csv`, `results/zeroshot_metrics.json`, dan `results/prompt_selection.json`.
 
+### Eksperimen tambahan (kontrol prompt dan variasi decoding)
+
+1. **Zero-shot Prompt 1** (menyamakan prompt baseline dengan prompt pelatihan LoRA tanpa menimpa hasil Prompt 3):
+
+```powershell
+python src/eval_zeroshot.py --prompt 1 --quantization 4bit --output results/zeroshot_prompt1_predictions.csv --metrics-output results/zeroshot_prompt1_metrics.json --experiment-name zeroshot_prompt1
+```
+
+2. **Variasi decoding Beam Search pada adapter Exp 2** (memuat bobot LoRA `exp2` tanpa training ulang):
+
+```powershell
+python src/eval_decoding.py --experiment exp2 --quantization 4bit --num-beams 5 --skip-existing
+```
+
+Keluaran tambahan: `results/zeroshot_prompt1_*` dan `results/exp2_beam5_*`, lalu jalankan `python src/analyze_errors.py` untuk menghasilkan `results/new_experiments_comparison.csv`, `results/new_experiments_by_speaker.csv`, dan `results/new_experiments_summary.json`.
+
 ### Fine-tuning LoRA
 
 Perintah default menjalankan kedua eksperimen berurutan. Exp 1 memakai learning rate 1e-4 selama 3 epoch. Exp 2 memakai learning rate 2e-4 selama 4 epoch. Keduanya memakai rank 16 dan alpha 32. Checkpoint terbaik dipilih dari loss validation.
@@ -116,6 +132,7 @@ Laporan dan salindia final tersedia di folder `report`.
 - `src/split_data.py` untuk split berbasis penutur dan ringkasan distribusi.
 - `src/asr_utils.py` untuk pemuatan audio/model, format prompt, dan utilitas inferensi bersama.
 - `src/eval_zeroshot.py` untuk pencarian prompt validation dan baseline test.
+- `src/eval_decoding.py` untuk evaluasi strategi decoding (greedy / beam search) pada adapter LoRA tersimpan.
 - `src/train_lora.py` untuk eksperimen LoRA/QLoRA dan prediksi test.
 - `src/inference.py` untuk demo transkripsi satu audio.
 - `src/evaluate.py` untuk WER/CER, perbandingan, dan tabel error analysis.

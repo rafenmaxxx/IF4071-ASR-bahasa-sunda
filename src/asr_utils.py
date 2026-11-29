@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import librosa
@@ -102,19 +103,92 @@ def _move_inputs(inputs, model):
 
 
 @torch.inference_mode()
-def transcribe(processor, model, audio_path, prompt, max_new_tokens=192):
+def transcribe(
+    processor,
+    model,
+    audio_path,
+    prompt,
+    max_new_tokens=192,
+    num_beams=1,
+    length_penalty=1.0,
+    no_repeat_ngram_size=0,
+    normalize_audio=False,
+):
     conversation = make_conversation(processor, prompt, audio_path)
     text = format_conversation(processor, conversation, add_generation_prompt=True)
-    audio = load_audio(audio_path)
+    audio = load_audio(audio_path, normalize=normalize_audio)
     inputs = processor(text=text, audio=[audio], sampling_rate=SAMPLE_RATE, return_tensors="pt")
     inputs = _move_inputs(inputs, model)
-    generated = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+    gen_kwargs = {
+        "max_new_tokens": max_new_tokens,
+        "do_sample": False,
+        "num_beams": num_beams,
+    }
+    if num_beams > 1:
+        gen_kwargs["length_penalty"] = length_penalty
+    if no_repeat_ngram_size and no_repeat_ngram_size > 0:
+        gen_kwargs["no_repeat_ngram_size"] = no_repeat_ngram_size
+    generated = model.generate(**inputs, **gen_kwargs)
     generated = generated[:, inputs["input_ids"].shape[1]:]
     return processor.batch_decode(
         generated,
         skip_special_tokens=True,
         clean_up_tokenization_spaces=False,
     )[0].strip()
+
+
+def predict_split(
+    processor,
+    model,
+    frame,
+    prompt,
+    max_new_tokens=192,
+    num_beams=1,
+    length_penalty=1.0,
+    no_repeat_ngram_size=0,
+    normalize_audio=False,
+    progress_every=50,
+    extra_fields=None,
+):
+    """Run inference over every row in a split dataframe and return (result_df, timing_dict)."""
+    total = len(frame)
+    rows = []
+    started = time.perf_counter()
+    for index, row in enumerate(frame.itertuples(index=False), start=1):
+        item_started = time.perf_counter()
+        prediction = normalize_prediction(
+            transcribe(
+                processor,
+                model,
+                row.Segment_Path,
+                prompt,
+                max_new_tokens=max_new_tokens,
+                num_beams=num_beams,
+                length_penalty=length_penalty,
+                no_repeat_ngram_size=no_repeat_ngram_size,
+                normalize_audio=normalize_audio,
+            )
+        )
+        elapsed_item = time.perf_counter() - item_started
+        record = row._asdict()
+        record["prediction"] = prediction
+        record["prompt"] = prompt
+        record["num_beams"] = num_beams
+        record["latency_seconds"] = round(elapsed_item, 4)
+        if extra_fields:
+            record.update(extra_fields)
+        rows.append(record)
+        if progress_every and (index % progress_every == 0 or index == total):
+            elapsed = time.perf_counter() - started
+            rate = elapsed / index
+            eta = rate * (total - index)
+            print(f"[{index}/{total}] {elapsed:.1f}s elapsed | {rate:.2f}s/sample | ETA {eta:.1f}s", flush=True)
+    total_seconds = time.perf_counter() - started
+    timing = {
+        "total_seconds": round(total_seconds, 3),
+        "seconds_per_sample": round(total_seconds / total, 4) if total else None,
+    }
+    return pd.DataFrame(rows), timing
 
 
 def normalize_prediction(text):
